@@ -128,7 +128,7 @@ npx wrangler deploy
 - `wrangler.jsonc`：绑定主库 `DB`（mc-next）、论坛库 `FORUM_DB`（westworld-forum）、`ASSETS`（R2）、`RCON`（DO）、cron 触发器
 - 初始化建表：`npx wrangler d1 execute mc-next --remote --file src/worker/db/schema.sql`
 - 论坛库建表：`npx wrangler d1 execute westworld-forum --remote --file src/worker/db/schema-forum.sql`
-- 已有数据库升级：按需执行 `scripts/migrate-*.sql`（本次涉及 `migrate-inu-oauth.sql`、`migrate-user-socials.sql`、`migrate-shop-delivery.sql`、`migrate-ticket-attachments.sql`）
+- 已有数据库升级：按需执行 `scripts/migrate-*.sql`（涉及 `migrate-inu-oauth.sql`、`migrate-user-socials.sql`、`migrate-shop-delivery.sql`、`migrate-ticket-attachments.sql`、`migrate-points.sql`；`migrate-points.sql` 未执行时 `/api/user/me` 等接口会因缺少 `users.points` 返回 500）
 - 敏感配置（AI 密钥、微软 OAuth、UPOP、RCON 等）均在后台「网站设置」页配置，存数据库即时生效
 
 ### INU OAuth 登录（可选）
