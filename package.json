@@ -11,6 +11,7 @@
     "start": "next start",
     "lint": "next lint",
     "preview": "next start",
+    "test:migrations": "node scripts/test-migrations.mjs",
     "deploy": "npm run build && wrangler deploy"
   },
   "dependencies": {
