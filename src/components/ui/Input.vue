@@ -1,19 +1,14 @@
 <script setup lang="ts">
-defineOptions({ inheritAttrs: false });
+import { Input as FxInput } from "fuxsto-design-pro";
 
 defineProps<{ modelValue?: string | number | null }>();
 const emit = defineEmits<{ (e: "update:modelValue", v: string): void }>();
-
-function onInput(e: Event) {
-  emit("update:modelValue", (e.target as HTMLInputElement).value);
-}
 </script>
 
 <template>
-  <input
-    v-bind="$attrs"
-    :value="modelValue"
-    class="w-full bg-white border border-slate-200 rounded-[12px] px-3.5 py-2.5 text-slate-800 text-[0.95rem] transition-colors duration-150 focus:outline-none focus:border-accent-emerald placeholder:text-slate-400"
-    @input="onInput"
+  <FxInput
+    class="w-full"
+    :model-value="modelValue ?? ''"
+    @update:model-value="emit('update:modelValue', String($event))"
   />
 </template>

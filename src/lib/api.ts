@@ -1,5 +1,3 @@
-"use client";
-
 export interface ApiResp<T = unknown> {
   code: number;
   message: string;

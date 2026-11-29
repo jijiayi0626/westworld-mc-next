@@ -12,3 +12,6 @@ out
 
 # 主题构建产物（由 scripts/build-themes.mjs 生成）
 public/themes/
+
+# Fuxsto 组件库样式（由 scripts/copy-vendor.mjs 生成）
+public/css/fuxsto.css

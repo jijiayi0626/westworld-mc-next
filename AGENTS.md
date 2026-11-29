@@ -16,6 +16,7 @@ Westworld 西域之光官网（Vue 3 + Vite 静态 SPA + Cloudflare Workers + Ho
 - **构建**：`npm run build`（Vite 静态构建，含主题包构建，产物在 `out/`）。
 - **部署**：`npx wrangler deploy`（Cloudflare Workers，密钥通过环境变量注入，不写入仓库）。
 - **前端**：`src/main.ts` 入口，`src/router/index.ts` 路由，`src/stores/` 鉴权与站点状态，页面在 `src/views/`，组件在 `src/components/`。
+- **后台 UI**：后台与用户中心使用 `fuxsto-design-pro`，样式由 `scripts/copy-vendor.mjs` 生成 `public/css/fuxsto.css`，绿色主题在 `public/css/fuxsto-theme.css` 覆盖；新增后台界面优先复用 `src/components/ui` 的库封装。
 - **主题**：`src/themes/<key>/` 为独立主题包（`theme.json`、`Layout.vue`、`Home.vue`、`Nav.vue`、`theme.css`）；可用主题由 `THEME_SLOTS` 决定，后台「外观模板」切换。
 - **提交训练**：提交信息写“为什么”，同类改动不要复用同一条总结。
 

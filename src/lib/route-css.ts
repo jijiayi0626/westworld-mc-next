@@ -3,8 +3,8 @@ export type CssKind = "public" | "admin" | "user" | "login" | "community";
 /** 各路由分区需要挂载的全局样式表（与旧版各 layout 的 <link> 一一对应） */
 const SETS: Record<CssKind, string[]> = {
   public: ["/css/front.css", "/css/mobile.css", "/css/fonts.css"],
-  admin: ["/css/admin.css", "/css/mobile.css", "/css/shell.css"],
-  user: ["/css/user.css", "/css/mobile.css", "/css/shell.css"],
+  admin: ["/css/fuxsto.css", "/css/fuxsto-theme.css", "/css/admin.css", "/css/mobile.css", "/css/shell.css"],
+  user: ["/css/fuxsto.css", "/css/fuxsto-theme.css", "/css/user.css", "/css/mobile.css", "/css/shell.css"],
   login: ["/css/admin.css"],
   community: [],
 };

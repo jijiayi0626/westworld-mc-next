@@ -6,6 +6,22 @@
 
 ---
 
+## v0.10.1.0（2026-11-29）
+
+后台与用户中心接入 Fuxsto Design Pro 组件库。
+
+### 变更
+- 新增依赖 `fuxsto-design-pro` 与 `lucide-vue-next`，库样式只在后台 / 用户中心按路由加载，公开站不承担这部分体积
+- 基础组件 Button / Card / Input / Textarea 改用组件库实现，保留原有 `v-model`、属性透传与事件用法，页面代码无需改动
+- 新增 `public/css/fuxsto-theme.css` 设计令牌映射：主色保持后台绿 `#10b981`（浅色）/ `#34d399`（深色），控件圆角 12px、卡片圆角 16px
+- 新增 `scripts/copy-vendor.mjs`：构建时同步库样式并摊平 `@layer`，避免 Tailwind 3 preflight 压掉组件内边距与描边
+
+### 说明
+- Select、Modal 等仍沿用现有实现（组件 API 差异较大），后续可按需迁移
+- 文档站全站检索未发现 MCP 服务入口，待补充具体地址后再接入
+
+---
+
 ## v0.10.0.0（2026-11-29）
 
 前端整体迁移到 Vue 3 + Vite，站点改为纯静态 SPA。

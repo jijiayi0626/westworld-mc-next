@@ -1,0 +1,31 @@
+/*! Fuxsto Design Pro 主题桥接
+ * 覆盖库的设计令牌，让后台/用户中心继续保持现有绿色体系。
+ * 必须在本文件之前引入 /css/fuxsto.css。
+ * 绿色来源：public/css/admin.css 的 --green（浅色 #10b981 / 深色 #34d399）。
+ */
+:root {
+  --fx-primary: #10b981;
+  --fx-primary-foreground: #ffffff;
+  --fx-ring: #10b981;
+  --fx-ring-soft: rgba(16, 185, 129, 0.24);
+  --fx-success: #10b981;
+  --fx-success-foreground: #ffffff;
+
+  /* 与项目固定档位对齐：控件 12px、卡片 16px */
+  --fx-radius-control: 12px;
+  --fx-radius-card: 16px;
+  --fx-radius-surface: 16px;
+  --fx-radius-inner: 8px;
+
+  --fx-control-height-sm: 32px;
+  --fx-control-height-md: 40px;
+  --fx-control-height-lg: 48px;
+
+  /* 深色镜像：深色下使用后台既有的亮绿 */
+  --fx-dark-primary: #34d399;
+  --fx-dark-primary-foreground: #052e24;
+  --fx-dark-ring: #34d399;
+  --fx-dark-ring-soft: rgba(52, 211, 153, 0.26);
+  --fx-dark-success: #34d399;
+  --fx-dark-success-foreground: #052e24;
+}
