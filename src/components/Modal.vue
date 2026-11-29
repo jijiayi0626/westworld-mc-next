@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, watch } from "vue";
+import { computed } from "vue";
+import { Dialog as FxDialog } from "fuxsto-design-pro";
 
 const props = withDefaults(
   defineProps<{
@@ -12,45 +13,28 @@ const props = withDefaults(
   { overlayClassName: "", panelClassName: "", label: "" },
 );
 
-let prevOverflow = "";
-
-function onKey(e: KeyboardEvent) {
-  if (e.key === "Escape") props.onClose();
-}
-
-watch(
-  () => props.open,
-  (open) => {
-    if (open) {
-      prevOverflow = document.body.style.overflow;
-      document.body.style.overflow = "hidden";
-    } else {
-      document.body.style.overflow = prevOverflow;
-    }
-  },
-  { immediate: true },
-);
-
-onMounted(() => window.addEventListener("keydown", onKey));
-onBeforeUnmount(() => {
-  window.removeEventListener("keydown", onKey);
-  document.body.style.overflow = prevOverflow;
+// 页面普遍自带头部与关闭按钮，这里不再重复渲染组件库的关闭键
+const size = computed<"sm" | "md" | "lg" | "xl" | "full">(() => {
+  const cls = props.panelClassName;
+  if (/max-w-(3xl|4xl|5xl|6xl)|w-screen/.test(cls)) return "xl";
+  if (/max-w-(xl|2xl)/.test(cls)) return "lg";
+  if (/max-w-(xs|sm)/.test(cls)) return "sm";
+  if (/max-w-full/.test(cls)) return "full";
+  return "md";
 });
 </script>
 
 <template>
-  <Teleport to="body">
-    <div
-      v-if="open"
-      :class="`fixed inset-0 flex items-center justify-center p-4 ${overlayClassName}`"
-      role="dialog"
-      aria-modal="true"
-      :aria-label="label"
-      @click="onClose"
-    >
-      <div :class="panelClassName" class="hm-enter" @click.stop>
-        <slot />
-      </div>
-    </div>
-  </Teleport>
+  <FxDialog
+    :open="open"
+    :size="size"
+    :show-confirm="false"
+    :show-cancel="false"
+    :closable="false"
+    :mask-closable="true"
+    :esc-closable="true"
+    @update:open="(v: boolean) => { if (!v) onClose(); }"
+  >
+    <slot />
+  </FxDialog>
 </template>

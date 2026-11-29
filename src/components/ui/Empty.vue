@@ -1,7 +1,9 @@
 <script setup lang="ts">
+import { Empty as FxEmpty } from "fuxsto-design-pro";
+
 withDefaults(defineProps<{ text?: string }>(), { text: "暂无数据" });
 </script>
 
 <template>
-  <div class="py-14 text-center text-slate-400 text-sm">{{ text }}</div>
+  <FxEmpty :title="text" size="sm" variant="default" />
 </template>

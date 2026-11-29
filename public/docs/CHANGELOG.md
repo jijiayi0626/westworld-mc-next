@@ -6,6 +6,21 @@
 
 ---
 
+## v0.10.2.0（2026-11-29）
+
+后台与用户中心完成 Fuxsto Design Pro 组件层全量接入。
+
+### 变更
+- Select 改为组件库下拉，兼容原有 `<option>` 写法（含 `v-for` 动态选项），页面无需改写
+- Modal 改为组件库 Dialog，保留原有 `open / onClose` 用法，并按原面板宽度自动映射尺寸，焦点陷阱与滚动锁由组件库接管
+- Badge / StatusBadge / Spinner / Empty 全部改用组件库实现，语义色映射到 success / destructive / warning / info / secondary
+- 至此后台与用户中心的基础控件统一为一套组件与令牌：Button、Card、Input、Textarea、Select、Dialog、Badge、Spinner、Empty
+
+### 修复
+- 移除 Select 上原先写死的浅色背景与边框，深色模式下不再出现白底控件
+
+---
+
 ## v0.10.1.0（2026-11-29）
 
 后台与用户中心接入 Fuxsto Design Pro 组件库。
