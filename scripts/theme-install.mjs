@@ -9,8 +9,8 @@
  *
  * 主题包要求：
  *   theme.json    { "id": "v3", "name": "...", "description": "...", "css": "theme.css" }
- *   Layout.tsx    主题自己的导航 / 页脚 / 页面骨架
- *   Home.tsx      主题自己的首页
+ *   Layout.vue    主题自己的导航 / 页脚 / 页面骨架
+ *   Home.vue      主题自己的首页
  *   theme.css     可选，主题独立样式
  *
  * 安装后会重新生成 src/themes/generated.ts，并把样式复制到 public/themes/<id>/。
@@ -80,7 +80,7 @@ if (!/^[a-z0-9][a-z0-9_-]*$/.test(id)) {
   process.exit(1);
 }
 
-for (const required of ["Layout.tsx", "Home.tsx"]) {
+for (const required of ["Layout.vue", "Home.vue"]) {
   if (!existsSync(join(themeRoot, required))) {
     console.error(`主题包缺少 ${required}`);
     process.exit(1);
