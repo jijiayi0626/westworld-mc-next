@@ -1,6 +1,4 @@
-"use client";
-
-import type { ComponentType, ReactNode } from "react";
+import type { Component } from "vue";
 import { THEMES, type GeneratedTheme } from "./generated";
 
 export type ThemeKey = string;
@@ -15,16 +13,16 @@ export interface ThemeMeta {
 }
 
 export interface ThemeDef extends ThemeMeta {
-  Layout: ComponentType<{ children: ReactNode }>;
-  Home: ComponentType;
+  Layout: Component;
+  Home: Component;
 }
 
 /**
  * 主题注册表来自 scripts/build-themes.mjs 生成的 generated.ts。
- * 每个主题都是 src/themes/<key>/ 下的独立包（Layout / Home / theme.css / theme.json），
+ * 每个主题都是 src/themes/<key>/ 下的独立包（Layout.vue / Home.vue / theme.css / theme.json），
  * THEME_SLOTS 决定构建时打包哪几套；后台「外观模板」决定运行时挂载哪一套。
  */
-const LIST: ThemeDef[] = THEMES as ThemeDef[];
+const LIST: ThemeDef[] = THEMES as unknown as ThemeDef[];
 
 export const THEME_META: ThemeMeta[] = LIST.map((t) => ({
   key: t.key,

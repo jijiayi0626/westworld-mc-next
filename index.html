@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#0f172a" />
+    <title>我的世界Westworld西域之光</title>
+    <meta name="description" content="西域之光（westworld）—— 我的世界原版生存服务器，纯净原版体验、生电友好、和谐社区。" />
+    <link id="site-favicon" rel="icon" type="image/png" href="/static/uploads/favicon-rounded.png" />
+    <script>
+      // 外观首屏恢复：用户本地偏好 site_appearance_v1 > 后台样式 admin_style_v1
+      (function () {
+        try {
+          var r = document.documentElement;
+          var p = null,
+            s = null;
+          try {
+            p = JSON.parse(localStorage.getItem("site_appearance_v1") || "null");
+          } catch (e) {}
+          try {
+            s = JSON.parse(localStorage.getItem("admin_style_v1") || "null");
+          } catch (e) {}
+          var t = (p && p.theme) || (s && s.theme);
+          if (t === "dark") r.setAttribute("data-theme", "dark");
+          else if (t === "light") r.setAttribute("data-theme", "light");
+          else r.setAttribute("data-theme", window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+          if (s && s.accent) r.style.setProperty("--green", s.accent);
+        } catch (e) {}
+      })();
+    </script>
+    <script>
+      // 前台模板首屏恢复：读取缓存模板并挂载主题样式，避免切换闪烁
+      (function () {
+        try {
+          var t = localStorage.getItem("front_theme_cache_v1") || "v1";
+          t = /^[a-z0-9][a-z0-9_-]*$/.test(t) ? t : "v1";
+          document.documentElement.setAttribute("data-frontend", t);
+          if (t !== "v1") {
+            var l = document.createElement("link");
+            l.id = "theme-css-" + t;
+            l.rel = "stylesheet";
+            l.href = "/themes/" + t + "/theme.css";
+            l.setAttribute("data-theme-css", t);
+            document.head.appendChild(l);
+          }
+          var f = null;
+          try {
+            f = JSON.parse(localStorage.getItem("front_font_cache_v1") || "null");
+          } catch (e) {}
+          if (f && f.key) {
+            document.documentElement.setAttribute("data-font", f.key);
+            if (f.css && f.css.indexOf("https://cdn.jsdelivr.net/npm/lxgw-wenkai") === 0) {
+              var s = document.createElement("link");
+              s.id = "site-font-css";
+              s.rel = "stylesheet";
+              s.href = f.css;
+              s.setAttribute("data-font-key", f.key);
+              document.head.appendChild(s);
+            }
+          }
+        } catch (e) {
+          document.documentElement.setAttribute("data-frontend", "v1");
+        }
+      })();
+    </script>
+  </head>
+  <body>
+    <div id="app"></div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
