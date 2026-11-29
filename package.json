@@ -1,21 +1,24 @@
 {
   "name": "mc-next",
-  "version": "0.10.0",
+  "version": "0.10.1",
   "private": true,
   "description": "MC 服务器宣传网站 - Vue 3 + Vite 重制版",
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "predev": "node scripts/copy-vendor.mjs",
     "themes": "node scripts/build-themes.mjs",
     "theme:add": "node scripts/theme-install.mjs",
-    "build": "node scripts/build-themes.mjs && vite build",
+    "build": "node scripts/build-themes.mjs && node scripts/copy-vendor.mjs && vite build",
     "preview": "vite preview",
     "typecheck": "vue-tsc --noEmit",
     "deploy": "npm run build && wrangler deploy"
   },
   "dependencies": {
     "@cloudflare/workers-types": "^5.20260830.1",
+    "fuxsto-design-pro": "^0.2.1",
     "hono": "^4.13.5",
+    "lucide-vue-next": "^1.0.0",
     "vue": "^3.5.13",
     "vue-router": "^4.5.0"
   },
