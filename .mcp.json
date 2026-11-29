@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "fuxsto-design": {
+      "type": "sse",
+      "url": "https://design-dev.fuxsto.com/sse"
+    }
+  }
+}
