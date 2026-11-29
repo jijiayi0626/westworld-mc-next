@@ -1,21 +1,54 @@
-<script setup lang="ts">
-defineOptions({ inheritAttrs: false });
+<script lang="ts">
+import { defineComponent, h, useAttrs, type PropType } from "vue";
+import { Select as FxSelect } from "fuxsto-design-pro";
 
-defineProps<{ modelValue?: string | number | null }>();
-const emit = defineEmits<{ (e: "update:modelValue", v: string): void }>();
+type OptionItem = { label: string; value: string; disabled?: boolean };
 
-function onChange(e: Event) {
-  emit("update:modelValue", (e.target as HTMLSelectElement).value);
+function textOf(node: any): string {
+  if (node == null || typeof node === "boolean") return "";
+  if (typeof node === "string" || typeof node === "number") return String(node);
+  if (Array.isArray(node)) return node.map(textOf).join("");
+  if (typeof node === "object" && node.children != null) {
+    if (typeof node.children === "string") return node.children;
+    if (Array.isArray(node.children)) return node.children.map(textOf).join("");
+  }
+  return "";
 }
-</script>
 
-<template>
-  <select
-    v-bind="$attrs"
-    :value="modelValue"
-    class="w-full bg-white border border-slate-200 rounded-[12px] px-3.5 py-2.5 text-slate-800 text-[0.95rem] transition-colors duration-150 focus:outline-none focus:border-accent-emerald"
-    @change="onChange"
-  >
-    <slot />
-  </select>
-</template>
+/** 把 <option> 插槽收集成组件库需要的 options；保留原有页面写法 */
+function collectOptions(nodes: any, out: OptionItem[] = []): OptionItem[] {
+  if (nodes == null) return out;
+  const list = Array.isArray(nodes) ? nodes : [nodes];
+  for (const node of list) {
+    if (!node || typeof node !== "object") continue;
+    if (node.type === "option") {
+      const props = (node.props ?? {}) as Record<string, unknown>;
+      const label = textOf(node.children).trim();
+      const value = props.value !== undefined ? String(props.value) : label;
+      out.push({ label, value, disabled: props.disabled === "" || props.disabled === true });
+      continue;
+    }
+    if (node.children != null) collectOptions(node.children, out);
+  }
+  return out;
+}
+
+export default defineComponent({
+  name: "UiSelect",
+  inheritAttrs: false,
+  props: {
+    modelValue: { type: [String, Number] as PropType<string | number>, default: undefined },
+  },
+  emits: ["update:modelValue"],
+  setup(props, { slots, emit }) {
+    const attrs = useAttrs();
+    return () =>
+      h(FxSelect, {
+        ...attrs,
+        modelValue: props.modelValue ?? "",
+        options: collectOptions(slots.default?.() ?? []),
+        "onUpdate:modelValue": (value: unknown) => emit("update:modelValue", String(value ?? "")),
+      });
+  },
+});
+</script>
