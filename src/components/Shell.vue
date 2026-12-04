@@ -1,6 +1,39 @@
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, reactive, ref, watch, watchEffect } from "vue";
+import { onBeforeUnmount, onMounted, reactive, ref, watch, watchEffect, type Component } from "vue";
 import { useRoute } from "vue-router";
+import { ChartLineIcon } from "@animateicons/vue/lucide/chart-line";
+import { DatabaseBackupIcon } from "@animateicons/vue/lucide/database-backup";
+import { MegaphoneIcon } from "@animateicons/vue/lucide/megaphone";
+import { MessageCircleIcon } from "@animateicons/vue/lucide/message-circle";
+import { CloudIcon } from "@animateicons/vue/lucide/cloud";
+import { TicketIcon } from "@animateicons/vue/lucide/ticket";
+import { FileTextIcon } from "@animateicons/vue/lucide/file-text";
+import { SquarePenIcon } from "@animateicons/vue/lucide/square-pen";
+import { MessagesSquareIcon } from "@animateicons/vue/lucide/messages-square";
+import { UsersIcon } from "@animateicons/vue/lucide/users";
+import { HistoryIcon } from "@animateicons/vue/lucide/history";
+import { HouseIcon } from "@animateicons/vue/lucide/house";
+import { NetworkIcon } from "@animateicons/vue/lucide/network";
+import { ImageIcon } from "@animateicons/vue/lucide/image";
+import { InfoIcon } from "@animateicons/vue/lucide/info";
+import { LanguagesIcon } from "@animateicons/vue/lucide/languages";
+import { MailIcon } from "@animateicons/vue/lucide/mail";
+import { ActivityIcon } from "@animateicons/vue/lucide/activity";
+import { PaletteIcon } from "@animateicons/vue/lucide/palette";
+import { CreditCardIcon } from "@animateicons/vue/lucide/credit-card";
+import { UserIcon } from "@animateicons/vue/lucide/user";
+import { FlagIcon } from "@animateicons/vue/lucide/flag";
+import { SettingsIcon } from "@animateicons/vue/lucide/settings";
+import { ShieldIcon } from "@animateicons/vue/lucide/shield";
+import { ShoppingCartIcon } from "@animateicons/vue/lucide/shopping-cart";
+import { BotIcon } from "@animateicons/vue/lucide/bot";
+import { SparklesIcon } from "@animateicons/vue/lucide/sparkles";
+import { StoreIcon } from "@animateicons/vue/lucide/store";
+import { SlidersHorizontalIcon } from "@animateicons/vue/lucide/sliders-horizontal";
+import { PackageIcon } from "@animateicons/vue/lucide/package";
+import { LockIcon } from "@animateicons/vue/lucide/lock";
+import { BellIcon } from "@animateicons/vue/lucide/bell";
+import { ReceiptTextIcon } from "@animateicons/vue/lucide/receipt-text";
 
 interface ShellLinkItem {
   label: string;
@@ -100,40 +133,41 @@ function applyFullAppearance(prefs: AppearancePrefs, style: AdminStyle): (() => 
   return cleanup;
 }
 
-const ICONS: Record<string, string[]> = {
-  person: ["M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2", "M12 3a4 4 0 1 0 0 8 4 4 0 0 0 0-8"],
-  edit_note: ["M12 20h9", "M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5"],
-  confirmation_number: ["M2 9a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v1a2 2 0 0 0 0 4v1a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-1a2 2 0 0 0 0-4V9", "M13 7v10"],
-  smart_toy: ["M12 2a4 4 0 0 1 4 4h1a3 3 0 0 1 3 3v7a3 3 0 0 1-3 3H7a3 3 0 0 1-3-3V9a3 3 0 0 1 3-3h1a4 4 0 0 1 4-4z", "M9 12v.01", "M15 12v.01", "M9.5 16h5"],
-  inventory_2: ["M3 9l9-6 9 6v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V9z", "M3 9l9 6 9-6", "M12 15v6"],
-  notifications: ["M18 8a6 6 0 1 0-12 0c0 7-3 9-3 9h18s-3-2-3-9", "M13.7 21a2 2 0 0 1-3.4 0"],
-  receipt_long: ["M6 2h12a1 1 0 0 1 1 1v19l-3-2-2 2-2-2-2 2-2-2-3 2V3a1 1 0 0 1 1-1z", "M9 7h6", "M9 11h6", "M9 15h4"],
-  lock: ["M5 11h14a1 1 0 0 1 1 1v8a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-8a1 1 0 0 1 1-1z", "M8 11V7a4 4 0 0 1 8 0v4"],
-  home: ["M3 10l9-7 9 7v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-9z", "M9 21v-8h6v8"],
-  analytics: ["M3 3v18h18", "M7 14l4-4 3 3 5-6"],
-  chat: ["M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v10z"],
-  forum: ["M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v10z", "M8 9h8", "M8 12.5h5"],
-  campaign: ["M3 11l18-5v12L3 13v-2z", "M11.6 16.8a3 3 0 1 1-5.8-1.6"],
-  history: ["M3 12a9 9 0 1 0 3-6.7L3 8", "M3 3v5h5", "M12 7v5l3 3"],
-  shield: ["M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"],
-  group: ["M17 21v-2a4 4 0 0 0-4-4H7a4 4 0 0 0-4 4v2", "M10 3a4 4 0 1 0 0 8 4 4 0 0 0 0-8", "M21 21v-2a4 4 0 0 0-3-3.87", "M16 3.13a4 4 0 0 1 0 7.75"],
-  shopping_cart: ["M2 3h3l2.7 12.4a1 1 0 0 0 1 .8h9.7a1 1 0 0 0 1-.8L21 7H6", "M9 21a0.5 0.5 0 1 0 0-1 0.5 0.5 0 0 0 0 1", "M19 21a0.5 0.5 0 1 0 0-1 0.5 0.5 0 0 0 0 1"],
-  image: ["M3 5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5z", "M8.5 10a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3", "M21 15l-5-5-11 11"],
-  monitoring: ["M3 3v18h18", "M7 15l4-5 3 2 5-7"],
-  cloud: ["M18 10h-1.3A6 6 0 1 0 6 14.5", "M6 10a4 4 0 0 1 7.5-1.9", "M6 19h11a4 4 0 0 0 1-7.9"],
-  backup: ["M4 4a2 2 0 0 1 2-2h9l5 5v13a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V4z", "M8 2v6h8", "M8 14h8", "M8 18h5"],
-  palette: ["M12 3a9 9 0 1 0 0 18h1a2 2 0 0 0 0-4h-1a1 1 0 0 1 0-2h4a4 4 0 0 0 4-4 8 8 0 0 0-8-8z", "M7.5 10.5v.01", "M10 7.5v.01", "M14 7.5v.01"],
-  description: ["M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8l-6-6z", "M14 2v6h6", "M9 13h6", "M9 17h6"],
-  language: ["M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18", "M3 12h18", "M12 3a14 14 0 0 1 4 9 14 14 0 0 1-4 9 14 14 0 0 1-4-9 14 14 0 0 1 4-9z"],
-  tune: ["M4 21v-7", "M4 10V3", "M12 21v-9", "M12 8V3", "M20 21v-5", "M20 12V3", "M1 14h6", "M9 8h6", "M17 16h6"],
-  storefront: ["M3 9l1.5-5h15L21 9", "M4 9h16v11a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V9", "M4 9a2 2 0 0 0 4 0 2 2 0 0 0 4 0 2 2 0 0 0 4 0 2 2 0 0 0 4 0"],
-  settings: ["M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z", "M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.9.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.9 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.9.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.9-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.9V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"],
-  info: ["M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18", "M12 16v-4", "M12 8v.01"],
-  stars: ["M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1-5.4-2.9-5.4 2.9 1-6.1L3.2 9.5l6.1-.9L12 3z"],
-  report: ["M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18", "M12 8v5", "M12 16.5v.01"],
-  mail: ["M3 5h18v14H3V5z", "M3 6l9 7 9-7"],
-  payments: ["M2 7h20v12H2V7z", "M2 11h20", "M6 15h4"],
-  hub: ["M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8", "M12 2v6", "M12 16v6", "M2 12h6", "M16 12h6"],
+
+const ANIMATED_ICONS: Record<string, Component> = {
+  analytics: ChartLineIcon,
+  backup: DatabaseBackupIcon,
+  campaign: MegaphoneIcon,
+  chat: MessageCircleIcon,
+  cloud: CloudIcon,
+  confirmation_number: TicketIcon,
+  description: FileTextIcon,
+  edit_note: SquarePenIcon,
+  forum: MessagesSquareIcon,
+  group: UsersIcon,
+  history: HistoryIcon,
+  home: HouseIcon,
+  hub: NetworkIcon,
+  image: ImageIcon,
+  info: InfoIcon,
+  language: LanguagesIcon,
+  mail: MailIcon,
+  monitoring: ActivityIcon,
+  palette: PaletteIcon,
+  payments: CreditCardIcon,
+  person: UserIcon,
+  report: FlagIcon,
+  settings: SettingsIcon,
+  shield: ShieldIcon,
+  shopping_cart: ShoppingCartIcon,
+  smart_toy: BotIcon,
+  stars: SparklesIcon,
+  storefront: StoreIcon,
+  tune: SlidersHorizontalIcon,
+  inventory_2: PackageIcon,
+  lock: LockIcon,
+  notifications: BellIcon,
+  receipt_long: ReceiptTextIcon,
 };
 
 const route = useRoute();
@@ -332,9 +366,13 @@ void adminStyleCached;
               :title="collapsed ? it.label : undefined"
               @click="toggleGroup(it.label)"
             >
-              <svg v-if="it.icon" class="nav-item-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <path v-for="(d, i) in ICONS[it.icon] ?? ICONS.info" :key="i" :d="d" />
-              </svg>
+              <component
+                v-if="it.icon"
+                :is="ANIMATED_ICONS[it.icon] ?? ANIMATED_ICONS.info"
+                class="nav-item-icon"
+                :size="18"
+                aria-hidden="true"
+              />
               <span>{{ it.label }}</span>
               <span class="nav-group-arrow" aria-hidden="true">▾</span>
             </button>
@@ -345,9 +383,13 @@ void adminStyleCached;
                 :to="sub.href"
                 :class="['nav-subitem', { active: isActive(sub.href) }]"
               >
-                <svg v-if="sub.icon" class="nav-item-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                  <path v-for="(d, i) in ICONS[sub.icon] ?? ICONS.info" :key="i" :d="d" />
-                </svg>
+                <component
+                  v-if="sub.icon"
+                  :is="ANIMATED_ICONS[sub.icon] ?? ANIMATED_ICONS.info"
+                  class="nav-item-icon"
+                  :size="18"
+                  aria-hidden="true"
+                />
                 <span>{{ sub.label }}</span>
                 <span v-if="sub.badge != null && sub.badge > 0" class="nav-item-badge">{{ sub.badge > 99 ? "99+" : sub.badge }}</span>
               </RouterLink>
@@ -359,9 +401,13 @@ void adminStyleCached;
             :class="['nav-item', { active: isActive(it.href) }]"
             :title="collapsed ? it.label : undefined"
           >
-            <svg v-if="it.icon" class="nav-item-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <path v-for="(d, i) in ICONS[it.icon] ?? ICONS.info" :key="i" :d="d" />
-            </svg>
+            <component
+              v-if="it.icon"
+              :is="ANIMATED_ICONS[it.icon] ?? ANIMATED_ICONS.info"
+              class="nav-item-icon"
+              :size="18"
+              aria-hidden="true"
+            />
             <span>{{ it.label }}</span>
             <span v-if="it.badge != null && it.badge > 0" class="nav-item-badge">{{ it.badge > 99 ? "99+" : it.badge }}</span>
           </RouterLink>
@@ -371,21 +417,15 @@ void adminStyleCached;
 
         <div class="sidebar-shortcuts">
           <RouterLink to="/" class="nav-item" :title="collapsed ? '返回首页' : undefined">
-            <svg class="nav-item-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <path v-for="(d, i) in ICONS.home" :key="i" :d="d" />
-            </svg>
+            <component :is="ANIMATED_ICONS.home" class="nav-item-icon" :size="18" aria-hidden="true" />
             <span>返回首页</span>
           </RouterLink>
           <RouterLink v-if="base !== '/user'" to="/user" class="nav-item" :title="collapsed ? '用户中心' : undefined">
-            <svg class="nav-item-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <path v-for="(d, i) in ICONS.person" :key="i" :d="d" />
-            </svg>
+            <component :is="ANIMATED_ICONS.person" class="nav-item-icon" :size="18" aria-hidden="true" />
             <span>用户中心</span>
           </RouterLink>
           <RouterLink v-if="userRole === 'admin' && base !== '/admin'" to="/admin" class="nav-item" :title="collapsed ? '管理后台' : undefined">
-            <svg class="nav-item-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <path v-for="(d, i) in ICONS.shield" :key="i" :d="d" />
-            </svg>
+            <component :is="ANIMATED_ICONS.shield" class="nav-item-icon" :size="18" aria-hidden="true" />
             <span>管理后台</span>
           </RouterLink>
         </div>

@@ -1,6 +1,6 @@
 {
   "name": "mc-next",
-  "version": "0.10.2.1",
+  "version": "0.10.2.2",
   "private": true,
   "description": "MC 服务器宣传网站 - Vue 3 + Vite 重制版",
   "type": "module",
@@ -15,6 +15,7 @@
     "deploy": "npm run build && wrangler deploy"
   },
   "dependencies": {
+    "@animateicons/vue": "^0.2.0",
     "@cloudflare/workers-types": "^5.20260830.1",
     "fuxsto-design-pro": "^0.2.1",
     "hono": "^4.13.5",
