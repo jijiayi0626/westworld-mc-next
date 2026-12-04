@@ -1,6 +1,6 @@
 {
   "name": "mc-next",
-  "version": "0.10.2.2",
+  "version": "0.10.2.3",
   "private": true,
   "description": "MC 服务器宣传网站 - Vue 3 + Vite 重制版",
   "type": "module",

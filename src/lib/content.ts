@@ -429,7 +429,7 @@ export const defaultContent: SiteContent = {
     title: "加入社区",
     subtitle: "加入我们的玩家交流群，获取最新资讯与福利",
     bg_image: staticUrl("/png/wj_Narcissa_3.png"),
-    qr_image: staticUrl("/qq-group-qr.jpg"),
+    qr_image: "/qq-group-qr.jpg",
     groups: [
       {
         icon: staticUrl("/png/QQ.png"),
