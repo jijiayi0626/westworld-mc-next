@@ -8,6 +8,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import postcss from "postcss";
+import { transform } from "esbuild";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const src = resolve(root, "node_modules/fuxsto-design-pro/dist/styles.css");
@@ -26,5 +27,7 @@ for (let guard = 0; guard < 20; guard++) {
 }
 
 mkdirSync(dirname(dest), { recursive: true });
-writeFileSync(dest, parsed.toString());
-console.log("[vendor] fuxsto.css 已同步（已摊平 @layer）");
+// 压缩后再落盘：减少后台首屏需要解析的 CSS 体积
+const { code } = await transform(parsed.toString(), { loader: "css", minify: true, target: "es2020" });
+writeFileSync(dest, code);
+console.log("[vendor] fuxsto.css 已同步（已摊平 @layer 并压缩）");
