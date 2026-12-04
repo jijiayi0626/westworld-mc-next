@@ -34,6 +34,11 @@ import { PackageIcon } from "@animateicons/vue/lucide/package";
 import { LockIcon } from "@animateicons/vue/lucide/lock";
 import { BellIcon } from "@animateicons/vue/lucide/bell";
 import { ReceiptTextIcon } from "@animateicons/vue/lucide/receipt-text";
+import { MenuIcon } from "@animateicons/vue/lucide/menu";
+import { ChevronRightIcon } from "@animateicons/vue/lucide/chevron-right";
+import { SunIcon } from "@animateicons/vue/lucide/sun";
+import { MoonIcon } from "@animateicons/vue/lucide/moon";
+import { MonitorIcon } from "@animateicons/vue/lucide/monitor";
 
 interface ShellLinkItem {
   label: string;
@@ -168,6 +173,11 @@ const ANIMATED_ICONS: Record<string, Component> = {
   lock: LockIcon,
   notifications: BellIcon,
   receipt_long: ReceiptTextIcon,
+  menu: MenuIcon,
+  chevron_right: ChevronRightIcon,
+  sun: SunIcon,
+  moon: MoonIcon,
+  monitor: MonitorIcon,
 };
 
 const route = useRoute();
@@ -306,31 +316,21 @@ void adminStyleCached;
   >
     <div class="mobile-topbar">
       <button type="button" class="mobile-menu-btn" aria-label="菜单" @click="onMenuButton">
-        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
-          <path d="M4 6h16M4 12h16M4 18h16" />
-        </svg>
+        <component :is="ANIMATED_ICONS.menu" :size="20" aria-hidden="true" />
       </button>
       <span class="mobile-topbar-title">{{ homeTitle }}</span>
 
       <div class="topbar-quick">
         <RouterLink to="/" class="topbar-quick-btn" title="返回首页">
-          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M3 10l9-7 9 7v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-9z" />
-            <path d="M9 21v-8h6v8" />
-          </svg>
+          <component :is="ANIMATED_ICONS.home" :size="16" aria-hidden="true" />
           <span>首页</span>
         </RouterLink>
         <RouterLink v-if="base !== '/user'" to="/user" class="topbar-quick-btn" title="进入用户中心">
-          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
-            <circle cx="12" cy="7" r="4" />
-          </svg>
+          <component :is="ANIMATED_ICONS.person" :size="16" aria-hidden="true" />
           <span>用户中心</span>
         </RouterLink>
         <RouterLink v-if="userRole === 'admin' && base !== '/admin'" to="/admin" class="topbar-quick-btn" title="进入管理后台">
-          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
-          </svg>
+          <component :is="ANIMATED_ICONS.shield" :size="16" aria-hidden="true" />
           <span>管理后台</span>
         </RouterLink>
       </div>
@@ -351,9 +351,7 @@ void adminStyleCached;
           <span class="sidebar-title">{{ homeTitle }}</span>
         </div>
         <button type="button" class="sidebar-collapse-btn" aria-label="收起/展开侧栏" @click="toggleCollapsed">
-          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M9 18l6-6-6-6" />
-          </svg>
+          <component :is="ANIMATED_ICONS.chevron_right" :size="16" aria-hidden="true" />
         </button>
       </div>
       <nav class="sidebar-nav">
@@ -440,10 +438,7 @@ void adminStyleCached;
               :aria-pressed="(prefs.theme ?? 'system') === 'light'"
               @click="updatePrefs({ theme: 'light' })"
             >
-              <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <circle cx="12" cy="12" r="4" />
-                <path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" />
-              </svg>
+              <component :is="ANIMATED_ICONS.sun" :size="15" aria-hidden="true" />
               <span>浅色</span>
             </button>
             <button
@@ -453,9 +448,7 @@ void adminStyleCached;
               :aria-pressed="(prefs.theme ?? 'system') === 'dark'"
               @click="updatePrefs({ theme: 'dark' })"
             >
-              <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z" />
-              </svg>
+              <component :is="ANIMATED_ICONS.moon" :size="15" aria-hidden="true" />
               <span>深色</span>
             </button>
             <button
@@ -465,9 +458,7 @@ void adminStyleCached;
               :aria-pressed="(prefs.theme ?? 'system') === 'system'"
               @click="updatePrefs({ theme: 'system' })"
             >
-              <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <path d="M3 5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5zM8 21h8" />
-              </svg>
+              <component :is="ANIMATED_ICONS.monitor" :size="15" aria-hidden="true" />
               <span>跟随系统</span>
             </button>
           </div>
