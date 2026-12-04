@@ -105,4 +105,26 @@ router.afterEach((to) => {
   document.body.className = (to.meta.bodyClass as string) || "";
 });
 
+/**
+ * 悬停/按下时预取目标路由的懒加载分包，避免点击后才开始下载造成跳转卡顿。
+ * 动态 import 由浏览器与打包器缓存，重复调用不会重复请求。
+ */
+export function prefetchRoute(path?: string) {
+  if (!path) return;
+  try {
+    const resolved = router.resolve(path);
+    for (const record of resolved.matched) {
+      const components = record.components;
+      if (!components) continue;
+      for (const component of Object.values(components)) {
+        if (typeof component === "function") {
+          void (component as () => Promise<unknown>)().catch(() => {});
+        }
+      }
+    }
+  } catch {
+    /* 预取失败不影响正常跳转 */
+  }
+}
+
 export default router;
