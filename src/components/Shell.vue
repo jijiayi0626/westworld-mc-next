@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, reactive, ref, watch, watchEffect, type Component } from "vue";
 import { useRoute } from "vue-router";
+import { prefetchRoute } from "@/router";
+import NavIcon from "@/components/NavIcon.vue";
 import { ChartLineIcon } from "@animateicons/vue/lucide/chart-line";
 import { DatabaseBackupIcon } from "@animateicons/vue/lucide/database-backup";
 import { MegaphoneIcon } from "@animateicons/vue/lucide/megaphone";
@@ -181,6 +183,26 @@ const ANIMATED_ICONS: Record<string, Component> = {
 };
 
 const route = useRoute();
+
+function prefetchHref(href?: string) {
+  prefetchRoute(href);
+}
+
+function prefetchGroup(item: { children?: { href: string }[] }) {
+  prefetchHref(item.children?.[0]?.href);
+}
+
+const navIcons = new Map<string, InstanceType<typeof NavIcon>>();
+
+function setNavIcon(key: string, el: unknown) {
+  if (el) navIcons.set(key, el as InstanceType<typeof NavIcon>);
+  else navIcons.delete(key);
+}
+
+/** 点击导航时先播放图标动画，再让路由跳转；侧栏常驻，动画不会被卸载打断 */
+function playIcon(key?: string) {
+  if (key) navIcons.get(key)?.play();
+}
 const open = ref(false);
 const collapsed = ref(false);
 const booted = ref(false);
@@ -362,14 +384,14 @@ void adminStyleCached;
               class="nav-group-toggle nav-item"
               :aria-expanded="!!groups[it.label]"
               :title="collapsed ? it.label : undefined"
-              @click="toggleGroup(it.label)"
+              @click="toggleGroup(it.label); playIcon(it.label)"
+              @mouseenter="prefetchGroup(it)"
+              @focus="prefetchGroup(it)"
             >
-              <component
+              <NavIcon
                 v-if="it.icon"
-                :is="ANIMATED_ICONS[it.icon] ?? ANIMATED_ICONS.info"
-                class="nav-item-icon"
-                :size="18"
-                aria-hidden="true"
+                :ref="(el) => setNavIcon(it.label, el)"
+                :icon="ANIMATED_ICONS[it.icon] ?? ANIMATED_ICONS.info"
               />
               <span>{{ it.label }}</span>
               <span class="nav-group-arrow" aria-hidden="true">▾</span>
@@ -380,13 +402,15 @@ void adminStyleCached;
                 :key="sub.href"
                 :to="sub.href"
                 :class="['nav-subitem', { active: isActive(sub.href) }]"
+                @mouseenter="prefetchHref(sub.href)"
+                @focus="prefetchHref(sub.href)"
+                @pointerdown="prefetchHref(sub.href)"
+                @click="playIcon(sub.href)"
               >
-                <component
+                <NavIcon
                   v-if="sub.icon"
-                  :is="ANIMATED_ICONS[sub.icon] ?? ANIMATED_ICONS.info"
-                  class="nav-item-icon"
-                  :size="18"
-                  aria-hidden="true"
+                  :ref="(el) => setNavIcon(sub.href, el)"
+                  :icon="ANIMATED_ICONS[sub.icon] ?? ANIMATED_ICONS.info"
                 />
                 <span>{{ sub.label }}</span>
                 <span v-if="sub.badge != null && sub.badge > 0" class="nav-item-badge">{{ sub.badge > 99 ? "99+" : sub.badge }}</span>
@@ -398,13 +422,15 @@ void adminStyleCached;
             :to="it.href"
             :class="['nav-item', { active: isActive(it.href) }]"
             :title="collapsed ? it.label : undefined"
+            @mouseenter="prefetchHref(it.href)"
+            @focus="prefetchHref(it.href)"
+            @pointerdown="prefetchHref(it.href)"
+            @click="playIcon(it.href)"
           >
-            <component
+            <NavIcon
               v-if="it.icon"
-              :is="ANIMATED_ICONS[it.icon] ?? ANIMATED_ICONS.info"
-              class="nav-item-icon"
-              :size="18"
-              aria-hidden="true"
+              :ref="(el) => setNavIcon(it.href, el)"
+              :icon="ANIMATED_ICONS[it.icon] ?? ANIMATED_ICONS.info"
             />
             <span>{{ it.label }}</span>
             <span v-if="it.badge != null && it.badge > 0" class="nav-item-badge">{{ it.badge > 99 ? "99+" : it.badge }}</span>
@@ -414,16 +440,16 @@ void adminStyleCached;
         <slot name="extra" />
 
         <div class="sidebar-shortcuts">
-          <RouterLink to="/" class="nav-item" :title="collapsed ? '返回首页' : undefined">
-            <component :is="ANIMATED_ICONS.home" class="nav-item-icon" :size="18" aria-hidden="true" />
+          <RouterLink to="/" class="nav-item" :title="collapsed ? '返回首页' : undefined" @mouseenter="prefetchHref('/')" @focus="prefetchHref('/')" @click="playIcon('/')">
+            <NavIcon :ref="(el) => setNavIcon('/', el)" :icon="ANIMATED_ICONS.home" />
             <span>返回首页</span>
           </RouterLink>
-          <RouterLink v-if="base !== '/user'" to="/user" class="nav-item" :title="collapsed ? '用户中心' : undefined">
-            <component :is="ANIMATED_ICONS.person" class="nav-item-icon" :size="18" aria-hidden="true" />
+          <RouterLink v-if="base !== '/user'" to="/user" class="nav-item" :title="collapsed ? '用户中心' : undefined" @mouseenter="prefetchHref('/user')" @focus="prefetchHref('/user')" @click="playIcon('/user')">
+            <NavIcon :ref="(el) => setNavIcon('/user', el)" :icon="ANIMATED_ICONS.person" />
             <span>用户中心</span>
           </RouterLink>
-          <RouterLink v-if="userRole === 'admin' && base !== '/admin'" to="/admin" class="nav-item" :title="collapsed ? '管理后台' : undefined">
-            <component :is="ANIMATED_ICONS.shield" class="nav-item-icon" :size="18" aria-hidden="true" />
+          <RouterLink v-if="userRole === 'admin' && base !== '/admin'" to="/admin" class="nav-item" :title="collapsed ? '管理后台' : undefined" @mouseenter="prefetchHref('/admin')" @focus="prefetchHref('/admin')" @click="playIcon('/admin')">
+            <NavIcon :ref="(el) => setNavIcon('/admin', el)" :icon="ANIMATED_ICONS.shield" />
             <span>管理后台</span>
           </RouterLink>
         </div>

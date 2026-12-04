@@ -3,6 +3,10 @@
     "fuxsto-design": {
       "type": "sse",
       "url": "https://design-dev.fuxsto.com/sse"
+    },
+    "animateicons": {
+      "command": "npx",
+      "args": ["-y", "@animateicons/mcp"]
     }
   }
 }
