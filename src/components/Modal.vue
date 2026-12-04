@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from "vue";
-import { Dialog as FxDialog } from "fuxsto-design-pro";
+import { Dialog as FxDialog } from "fuxsto-design-pro/dialog";
 
 const props = withDefaults(
   defineProps<{
@@ -33,6 +33,7 @@ const size = computed<"sm" | "md" | "lg" | "xl" | "full">(() => {
     :closable="false"
     :mask-closable="true"
     :esc-closable="true"
+    :animate="false"
     @update:open="(v: boolean) => { if (!v) onClose(); }"
   >
     <slot />

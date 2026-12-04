@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Empty as FxEmpty } from "fuxsto-design-pro";
+import { Empty as FxEmpty } from "fuxsto-design-pro/empty";
 
 withDefaults(defineProps<{ text?: string }>(), { text: "暂无数据" });
 </script>

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Textarea as FxTextarea } from "fuxsto-design-pro";
+import { Textarea as FxTextarea } from "fuxsto-design-pro/textarea";
 
 defineProps<{ modelValue?: string | number | null }>();
 const emit = defineEmits<{ (e: "update:modelValue", v: string): void }>();

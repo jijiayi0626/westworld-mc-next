@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from "vue";
-import { Button as FxButton } from "fuxsto-design-pro";
+import { Button as FxButton } from "fuxsto-design-pro/button";
 
 type BtnVariant = "primary" | "danger" | "ghost" | "subtle";
 type BtnSize = "sm" | "md";

@@ -1,6 +1,6 @@
 <script lang="ts">
 import { defineComponent, h, useAttrs, type PropType } from "vue";
-import { Select as FxSelect } from "fuxsto-design-pro";
+import { Select as FxSelect } from "fuxsto-design-pro/select";
 
 type OptionItem = { label: string; value: string; disabled?: boolean };
 
@@ -42,11 +42,22 @@ export default defineComponent({
   emits: ["update:modelValue"],
   setup(props, { slots, emit }) {
     const attrs = useAttrs();
+    let cache: OptionItem[] = [];
+    let cacheKey = "";
+    const options = () => {
+      const next = collectOptions(slots.default?.() ?? []);
+      const key = JSON.stringify(next);
+      if (key !== cacheKey) {
+        cacheKey = key;
+        cache = next;
+      }
+      return cache;
+    };
     return () =>
       h(FxSelect, {
         ...attrs,
         modelValue: props.modelValue ?? "",
-        options: collectOptions(slots.default?.() ?? []),
+        options: options(),
         "onUpdate:modelValue": (value: unknown) => emit("update:modelValue", String(value ?? "")),
       });
   },

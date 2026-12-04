@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from "vue";
-import { Badge as FxBadge } from "fuxsto-design-pro";
+import { Badge as FxBadge } from "fuxsto-design-pro/badge";
 
 const props = withDefaults(
   defineProps<{ color?: "green" | "red" | "yellow" | "blue" | "gray" }>(),

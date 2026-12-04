@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Spinner as FxSpinner } from "fuxsto-design-pro";
+import { Spinner as FxSpinner } from "fuxsto-design-pro/spinner";
 
 withDefaults(defineProps<{ text?: string }>(), { text: "加载中..." });
 </script>

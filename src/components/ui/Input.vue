@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Input as FxInput } from "fuxsto-design-pro";
+import { Input as FxInput } from "fuxsto-design-pro/input";
 
 defineProps<{ modelValue?: string | number | null }>();
 const emit = defineEmits<{ (e: "update:modelValue", v: string): void }>();
