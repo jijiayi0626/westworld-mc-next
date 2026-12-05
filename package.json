@@ -1,6 +1,6 @@
 {
   "name": "mc-next",
-  "version": "0.10.2.4",
+  "version": "0.10.2.5",
   "private": true,
   "description": "MC 服务器宣传网站 - Vue 3 + Vite 重制版",
   "type": "module",
@@ -33,5 +33,8 @@
     "vite": "^6.0.5",
     "vue-tsc": "^2.2.0",
     "wrangler": "^4.127.1"
+  },
+  "overrides": {
+    "@animateicons/vanilla": "0.2.0"
   }
 }
