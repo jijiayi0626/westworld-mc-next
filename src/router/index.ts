@@ -1,5 +1,5 @@
 import { createRouter, createWebHistory } from "vue-router";
-import { applyRouteCss, type CssKind } from "@/lib/route-css";
+import { applyRouteCss, prefetchRouteCss, type CssKind } from "@/lib/route-css";
 
 const PublicLayout = () => import("@/layouts/PublicLayout.vue");
 const AdminLayout = () => import("@/layouts/AdminLayout.vue");
@@ -113,6 +113,7 @@ export function prefetchRoute(path?: string) {
   if (!path) return;
   try {
     const resolved = router.resolve(path);
+    prefetchRouteCss((resolved.meta.css as CssKind) || null);
     for (const record of resolved.matched) {
       const components = record.components;
       if (!components) continue;
