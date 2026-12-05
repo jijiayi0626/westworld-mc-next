@@ -146,15 +146,22 @@ async function handleReset() {
           <p>{{ subtitle }}</p>
         </div>
 
-        <div v-if="error" class="login-error">{{ error }}</div>
+        <div v-if="error" class="login-error">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="10" />
+            <path d="M12 8v4" />
+            <path d="M12 16h.01" />
+          </svg>
+          <span>{{ error }}</span>
+        </div>
         <div
           v-if="success"
-          class="px-4 py-3 rounded-[12px] mb-6 text-center text-[0.88rem] bg-emerald-50 border border-emerald-200 text-emerald-700"
+          class="px-4 py-3 rounded-[12px] mb-4 text-center text-[0.88rem] bg-emerald-50 border border-emerald-200 text-emerald-700"
         >
           {{ success }}
         </div>
 
-        <div class="flex gap-1 mb-6 p-1 bg-slate-100 rounded-[12px]">
+        <div class="flex gap-1 mb-4 p-1 bg-slate-100 rounded-[12px]">
           <button
             v-for="t in tabs"
             :key="t.key"
@@ -204,7 +211,7 @@ async function handleReset() {
           <div class="login-footer">
             <button
               type="button"
-              class="bg-transparent border-none text-slate-400 hover:text-emerald-600 cursor-pointer text-[0.85rem]"
+              class="bg-transparent border-none text-slate-500 hover:text-emerald-600 cursor-pointer text-[0.85rem]"
               @click="switchTab('login')"
             >
               ← 返回登录
@@ -285,10 +292,10 @@ async function handleReset() {
         </form>
 
         <template v-if="tab === 'login' && inuEnabled">
-          <div class="flex items-center gap-3 my-5 text-[0.78rem] text-slate-400">
-            <span class="flex-1 h-px bg-slate-200" />
+          <div class="flex items-center gap-3 my-4 text-[0.78rem] text-slate-500">
+            <span class="flex-1 h-px bg-slate-300" />
             或
-            <span class="flex-1 h-px bg-slate-200" />
+            <span class="flex-1 h-px bg-slate-300" />
           </div>
           <a
             href="/api/inu/start"
@@ -296,21 +303,21 @@ async function handleReset() {
           >
             使用 INU 账号登录
           </a>
-          <p class="mt-2 text-center text-[0.75rem] text-slate-400">INU 无限宇宙 · 星际通行证</p>
+          <p class="mt-2 text-center text-[0.75rem] text-slate-500">INU 无限宇宙 · 星际通行证</p>
         </template>
 
         <div class="login-footer">
           <div class="flex items-center justify-between text-[0.82rem]">
             <button
               type="button"
-              class="bg-transparent border-none text-slate-400 hover:text-emerald-600 cursor-pointer text-[0.82rem]"
+              class="bg-transparent border-none text-slate-500 hover:text-emerald-600 cursor-pointer text-[0.82rem]"
               @click="switchTab('forgot')"
             >
               忘记密码？
             </button>
-            <RouterLink to="/" class="text-slate-400 hover:text-emerald-600">返回网站首页</RouterLink>
+            <RouterLink to="/" class="text-slate-500 hover:text-emerald-600">返回网站首页</RouterLink>
           </div>
-          <div class="mt-4 pt-3 border-t border-slate-100 text-slate-400 text-[0.78rem]">
+          <div class="mt-4 pt-3 border-t border-slate-100 text-slate-500 text-[0.78rem]">
             注册即代表同意遵守服务器规则，请文明游戏
           </div>
         </div>

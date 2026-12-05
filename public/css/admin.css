@@ -3425,12 +3425,11 @@ textarea.form-input { resize: vertical; min-height: 100px; }
 /* ============ LOGIN ============ */
 .login-page {
     display: flex;
-    align-items: center;
-    justify-content: center;
     min-height: 100vh;
+    padding: 24px 0;
     background: #f8fafc;
     position: relative;
-    overflow: hidden;
+    overflow-x: hidden;
 }
 
 .login-page::before {
@@ -3458,7 +3457,8 @@ textarea.form-input { resize: vertical; min-height: 100px; }
 .login-wrapper {
     width: 100%;
     max-width: 440px;
-    padding: 24px;
+    padding: 0 24px;
+    margin: auto;
     position: relative;
     z-index: 1;
 }
@@ -3468,23 +3468,23 @@ textarea.form-input { resize: vertical; min-height: 100px; }
     backdrop-filter: blur(12px);
     border: 1px solid #fff;
     border-radius: 24px;
-    padding: 48px 32px;
+    padding: 32px;
     box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.05), 
         0 8px 10px -6px rgba(0, 0, 0, 0.01);
 }
 
-.login-header { text-align: center; margin-bottom:32px; }
+.login-header { text-align: center; margin-bottom:24px; }
 
 .login-logo {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: 72px;
-    height: 72px;
+    width: 56px;
+    height: 56px;
     background: var(--green-bg-strong);
-    border-radius: 24px;
+    border-radius: 16px;
     color: var(--green);
-    margin-bottom: 24px;
+    margin-bottom: 16px;
     box-shadow: 0 4px 6px -1px rgba(15,23,42,0.1);
 }
 
@@ -3496,7 +3496,7 @@ textarea.form-input { resize: vertical; min-height: 100px; }
     color: var(--red);
     padding: 12px 16px;
     border-radius: 12px;
-    margin-bottom: 24px;
+    margin-bottom: 16px;
     font-size: 0.9rem;
     font-weight: 500;
     text-align: center;
@@ -3506,21 +3506,9 @@ textarea.form-input { resize: vertical; min-height: 100px; }
     justify-content: center;
     gap: 8px;
 }
-.login-error::before {
-    content: "!";
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 20px;
-    height: 20px;
-    background: var(--red);
-    color: white;
-    border-radius: 50%;
-    font-size: 0.8rem;
-    font-weight: 700;
-}
+.login-error svg { flex: 0 0 auto; }
 
-.login-form .form-group { margin-bottom:24px; }
+.login-form .form-group { margin-bottom:16px; }
 .login-form label { display: block; margin-bottom:8px; font-weight: 500; color: var(--text-secondary); font-size: 0.9rem; }
 
 .input-wrap {
@@ -3531,7 +3519,7 @@ textarea.form-input { resize: vertical; min-height: 100px; }
 .input-wrap svg {
     position: absolute;
     left: 14px;
-    color: var(--text-muted);
+    color: var(--text-secondary);
     z-index: 2;
     pointer-events: none;
     transition: var(--tr);
@@ -3549,7 +3537,7 @@ textarea.form-input { resize: vertical; min-height: 100px; }
     outline: none;
     border-color: var(--green);
     background: white;
-    box-shadow: 0 0 0 4px rgba(15,23,42,0.1);
+    box-shadow: 0 0 0 4px rgba(16, 185, 129, 0.18);
 }
 .input-wrap:focus-within svg {
     color: var(--green);
@@ -3570,7 +3558,7 @@ textarea.form-input { resize: vertical; min-height: 100px; }
 .login-btn:hover { transform: translateY(-1px); box-shadow:0 10px 15px -3px rgba(15,23,42,0.12); }
 .login-btn:active { transform: translateY(0); }
 
-.login-footer { margin-top:32px; text-align: center; color: var(--text-muted); font-size: 0.85rem; }
+.login-footer { margin-top:24px; text-align: center; color: var(--text-secondary); font-size: 0.85rem; }
 /* ============ SERVER MONITOR TAB ============ */
 /* List rows */
 .mon-rows { display: flex; flex-direction: column; }
