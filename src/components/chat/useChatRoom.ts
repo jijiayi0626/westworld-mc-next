@@ -14,6 +14,9 @@ function ts(s: string): number {
  * 首条必显示；跨自然日必显示；同日间隔 >= 5 分钟才显示，否则完全隐藏。
  */
 const GAP_MS = 5 * 60 * 1000;
+
+/** 会话草稿：切换会话时不丢已输入内容（仅当前页面会话内有效） */
+const DRAFTS = new Map<number, string>();
 const WEEK_CN = ["星期日", "星期一", "星期二", "星期三", "星期四", "星期五", "星期六"];
 
 function dayIndex(d: Date): number {
@@ -41,6 +44,7 @@ function dividerLabel(raw: string): string {
 export interface ChatTimelineItem {
   key: string;
   divider?: string;
+  unread?: boolean;
   recalled?: string;
   id?: number;
   mine?: boolean;
@@ -86,6 +90,8 @@ export function useChatRoom(opts: {
   const memberBusy = ref(0);
 
   const lastIdRef = ref(0);
+  const unreadAfter = ref(0);
+  let firstDetail = true;
   const stickRef = ref(true);
   const listRef = ref<HTMLDivElement | null>(null);
   const readRef = ref(0);
@@ -124,6 +130,10 @@ export function useChatRoom(opts: {
     try {
       const data = await api<RoomDetail>(`/chat/rooms/${opts.roomId()}`);
       detail.value = data;
+      if (firstDetail) {
+        firstDetail = false;
+        unreadAfter.value = Number(data.me.last_read_id) || 0;
+      }
       aliasDraft.value = aliasDraft.value || data.me.alias || "";
       remarkDraft.value = remarkDraft.value || data.me.remark || "";
     } catch (e) {
@@ -152,13 +162,16 @@ export function useChatRoom(opts: {
 
   watch(
     () => opts.roomId(),
-    (roomId, _prev, onCleanup) => {
+    (roomId, prev, onCleanup) => {
       let alive = true;
       let timer: number | undefined;
       let detailTimer: number | undefined;
+      if (prev && text.value.trim()) DRAFTS.set(prev, text.value);
       roomRef.value = roomId;
       lastIdRef.value = 0;
       readRef.value = 0;
+      unreadAfter.value = 0;
+      firstDetail = true;
       messages.value = [];
       loaded.value = false;
       detail.value = null;
@@ -169,7 +182,7 @@ export function useChatRoom(opts: {
       mentionIds.value = [];
       mentionOpen.value = false;
       menuOpen.value = false;
-      text.value = "";
+      text.value = DRAFTS.get(roomId) || "";
 
       const onVisible = () => {
         if (document.visibilityState === "visible") void poll();
@@ -236,6 +249,7 @@ export function useChatRoom(opts: {
         }),
       });
       text.value = "";
+      DRAFTS.delete(opts.roomId());
       replyTarget.value = null;
       mentionIds.value = [];
       mentionOpen.value = false;
@@ -476,7 +490,12 @@ export function useChatRoom(opts: {
   const timeline = computed<ChatTimelineItem[]>(() => {
     const items: ChatTimelineItem[] = [];
     let prev = 0;
+    let unreadShown = unreadAfter.value <= 0;
     for (const m of messages.value) {
+      if (!unreadShown && m.id > unreadAfter.value) {
+        items.push({ key: `u-${m.id}`, unread: true });
+        unreadShown = true;
+      }
       const cur = m.created_at ? ts(m.created_at) : 0;
       const showDivider =
         !prev || !cur || new Date(cur).toDateString() !== new Date(prev).toDateString() || cur - prev >= GAP_MS;

@@ -4,7 +4,7 @@ import type { Me } from "@/stores/auth";
 import type { ChatMessage } from "@/components/community/shared";
 import ChatAvatar from "./ChatAvatar.vue";
 import ChatDialog from "./ChatDialog.vue";
-import { useChatRoom } from "./useChatRoom";
+import { useChatRoom, type ChatTimelineItem } from "./useChatRoom";
 
 const props = withDefaults(
   defineProps<{
@@ -140,6 +140,47 @@ function quoteById(id?: number) {
   if (target) beginQuote(target);
 }
 
+const actionItem = ref<ChatTimelineItem | null>(null);
+let pressTimer: number | undefined;
+let pressX = 0;
+let pressY = 0;
+
+function openActions(item: ChatTimelineItem) {
+  if (!item.id) return;
+  actionItem.value = item;
+}
+function closeActions() {
+  actionItem.value = null;
+}
+function quoteAction() {
+  quoteById(actionItem.value?.id);
+  closeActions();
+}
+function copyAction() {
+  const content = actionItem.value?.content;
+  if (content) void navigator.clipboard?.writeText(content).catch(() => {});
+  closeActions();
+}
+function recallAction() {
+  void recall(actionItem.value?.id);
+  closeActions();
+}
+
+/** 触屏长按：桌面的悬浮操作在手机上改为长按菜单 */
+function pressStart(e: PointerEvent, item: ChatTimelineItem) {
+  if (e.pointerType === "mouse") return;
+  pressX = e.clientX;
+  pressY = e.clientY;
+  window.clearTimeout(pressTimer);
+  pressTimer = window.setTimeout(() => openActions(item), 420);
+}
+function pressMove(e: PointerEvent) {
+  if (Math.abs(e.clientX - pressX) > 10 || Math.abs(e.clientY - pressY) > 10) pressCancel();
+}
+function pressCancel() {
+  window.clearTimeout(pressTimer);
+}
+
 function onKeydown(e: KeyboardEvent) {
   if (e.key === "Enter" && !e.shiftKey && !e.isComposing) {
     e.preventDefault();
@@ -229,14 +270,22 @@ const rootClass = computed(() => (props.theme === "dark" ? "cr cr--dark" : "cr")
                 class="cr-menu__item"
                 @click="menuOpen = false; panelOpen = true"
               >
-                查看成员
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+                  <circle cx="9" cy="8" r="3.2" />
+                  <path d="M3.5 19a5.5 5.5 0 0 1 11 0" stroke-linecap="round" />
+                  <path d="M16 5.5a3 3 0 0 1 0 5.6M17.5 14.4A4.5 4.5 0 0 1 21 18.6" stroke-linecap="round" />
+                </svg>
+                <span>查看成员</span>
               </button>
               <button
                 type="button"
                 class="cr-menu__item"
                 @click="menuOpen = false; aliasOpen = true"
               >
-                {{ kind === "dm" ? "设置对方备注" : "我的群昵称 / 群备注" }}
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+                  <path d="M4 7h16M4 12h10M4 17h7" stroke-linecap="round" />
+                </svg>
+                <span>{{ kind === "dm" ? "设置对方备注" : "我的群昵称 / 群备注" }}</span>
               </button>
               <button
                 v-if="canEditRoom"
@@ -244,7 +293,11 @@ const rootClass = computed(() => (props.theme === "dark" ? "cr cr--dark" : "cr")
                 class="cr-menu__item"
                 @click="menuOpen = false; openSettings()"
               >
-                群资料与公告
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+                  <circle cx="12" cy="12" r="3" />
+                  <path d="M12 3v2.2M12 18.8V21M3 12h2.2M18.8 12H21M5.6 5.6l1.6 1.6M16.8 16.8l1.6 1.6M18.4 5.6l-1.6 1.6M7.2 16.8l-1.6 1.6" stroke-linecap="round" />
+                </svg>
+                <span>群资料与公告</span>
               </button>
               <button
                 v-if="canEditRoom"
@@ -253,7 +306,12 @@ const rootClass = computed(() => (props.theme === "dark" ? "cr cr--dark" : "cr")
                 :disabled="uploading"
                 @click="menuOpen = false; avatarRef?.click()"
               >
-                更换群头像
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+                  <rect x="3" y="4.5" width="18" height="15" rx="2.5" />
+                  <circle cx="8.5" cy="9.5" r="1.4" />
+                  <path d="m20.5 15.5-4.6-4.6L5 21" stroke-linecap="round" stroke-linejoin="round" />
+                </svg>
+                <span>更换群头像</span>
               </button>
               <div v-if="(kind !== 'dm' && kind !== 'community' && myRole !== 'owner') || (kind === 'group' && myRole === 'owner')" class="cr-menu__split" />
               <button
@@ -262,7 +320,11 @@ const rootClass = computed(() => (props.theme === "dark" ? "cr cr--dark" : "cr")
                 class="cr-menu__item cr-menu__item--danger"
                 @click="menuOpen = false; exitRoom('leave')"
               >
-                退出群聊
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+                  <path d="M14 5H6a1 1 0 0 0-1 1v12a1 1 0 0 0 1 1h8" stroke-linecap="round" />
+                  <path d="m17 9 3 3-3 3M20 12h-8" stroke-linecap="round" stroke-linejoin="round" />
+                </svg>
+                <span>退出群聊</span>
               </button>
               <button
                 v-if="kind === 'group' && myRole === 'owner'"
@@ -270,7 +332,10 @@ const rootClass = computed(() => (props.theme === "dark" ? "cr cr--dark" : "cr")
                 class="cr-menu__item cr-menu__item--danger"
                 @click="menuOpen = false; exitRoom('dissolve')"
               >
-                解散群聊
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+                  <path d="M5 7h14M9 7V5h6v2M7 7l1 12h8l1-12" stroke-linecap="round" stroke-linejoin="round" />
+                </svg>
+                <span>解散群聊</span>
               </button>
             </div>
           </template>
@@ -302,6 +367,8 @@ const rootClass = computed(() => (props.theme === "dark" ? "cr cr--dark" : "cr")
         <template v-for="item in timeline" :key="item.key">
           <p v-if="item.divider" class="cr-time">{{ item.divider }}</p>
 
+          <p v-else-if="item.unread" class="cr-unread">以下是新消息</p>
+
           <div v-else-if="item.recalled" class="cr-recall">{{ item.recalled }}</div>
 
           <div v-else :data-mid="item.id" :class="['cr-msg', item.mine ? 'cr-msg--mine' : '']">
@@ -315,7 +382,15 @@ const rootClass = computed(() => (props.theme === "dark" ? "cr cr--dark" : "cr")
                 </span>
               </div>
 
-              <div :class="['cr-bubble', item.imageUrl ? 'cr-bubble--media' : '']">
+              <div
+                :class="['cr-bubble', item.imageUrl ? 'cr-bubble--media' : '']"
+                @pointerdown="pressStart($event, item)"
+                @pointermove="pressMove"
+                @pointerup="pressCancel"
+                @pointercancel="pressCancel"
+                @pointerleave="pressCancel"
+                @contextmenu.prevent="openActions(item)"
+              >
                 <button
                   v-if="item.replyToId"
                   type="button"
@@ -432,7 +507,8 @@ const rootClass = computed(() => (props.theme === "dark" ? "cr cr--dark" : "cr")
           class="cr-input"
           rows="1"
           maxlength="400"
-          placeholder="输入消息，Enter 发送，Shift + Enter 换行"
+          placeholder="输入消息"
+          title="Enter 发送，Shift + Enter 换行"
           @input="autoGrow"
           @keydown="onKeydown"
         />
@@ -585,6 +661,46 @@ const rootClass = computed(() => (props.theme === "dark" ? "cr cr--dark" : "cr")
         </div>
       </div>
     </ChatDialog>
+    <Teleport to="body">
+      <Transition name="cr-sheet">
+        <div
+          v-if="actionItem"
+          :class="['cr-sheet', theme === 'dark' ? 'cr-sheet--dark' : 'cr-sheet--light']"
+          @click.self="closeActions()"
+        >
+          <div class="cr-sheet__panel">
+            <button type="button" class="cr-sheet__item" @click="quoteAction()">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+                <path d="M9 7H5v6h4l-2 4M19 7h-4v6h4l-2 4" stroke-linecap="round" stroke-linejoin="round" />
+              </svg>
+              <span>引用</span>
+            </button>
+            <button v-if="actionItem.content" type="button" class="cr-sheet__item" @click="copyAction()">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+                <rect x="9" y="9" width="11" height="11" rx="2" />
+                <path d="M15 9V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h3" stroke-linecap="round" />
+              </svg>
+              <span>复制</span>
+            </button>
+            <button
+              v-if="actionItem.canRecall"
+              type="button"
+              class="cr-sheet__item cr-sheet__item--danger"
+              @click="recallAction()"
+            >
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+                <path d="M9 14 4 9l5-5" stroke-linecap="round" stroke-linejoin="round" />
+                <path d="M4 9h9a6 6 0 0 1 0 12h-2" stroke-linecap="round" stroke-linejoin="round" />
+              </svg>
+              <span>撤回</span>
+            </button>
+          </div>
+          <div class="cr-sheet__panel">
+            <button type="button" class="cr-sheet__item cr-sheet__item--cancel" @click="closeActions()">取消</button>
+          </div>
+        </div>
+      </Transition>
+    </Teleport>
   </section>
 </template>
 
@@ -753,7 +869,9 @@ const rootClass = computed(() => (props.theme === "dark" ? "cr cr--dark" : "cr")
   box-shadow: 0 16px 32px rgba(0, 0, 0, 0.4);
 }
 .cr-menu__item {
-  display: block;
+  display: flex;
+  align-items: center;
+  gap: 8px;
   width: 100%;
   padding: 8px 12px;
   border: 0;
@@ -764,6 +882,12 @@ const rootClass = computed(() => (props.theme === "dark" ? "cr cr--dark" : "cr")
   text-align: left;
   cursor: pointer;
   transition: background-color 120ms ease-out, color 120ms ease-out;
+}
+.cr-menu__item svg {
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+  opacity: 0.8;
 }
 .cr-menu__item:hover {
   background: var(--cr-bg-soft);
@@ -812,6 +936,22 @@ const rootClass = computed(() => (props.theme === "dark" ? "cr cr--dark" : "cr")
   font-size: 12px;
   color: var(--cr-text-3);
   font-variant-numeric: tabular-nums;
+}
+
+.cr-unread {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 8px 0;
+  font-size: 12px;
+  color: var(--cr-green-ink);
+}
+.cr-unread::before,
+.cr-unread::after {
+  content: "";
+  height: 1px;
+  flex: 1;
+  background: color-mix(in srgb, var(--cr-green) 26%, transparent);
 }
 
 .cr-recall {
@@ -949,7 +1089,7 @@ const rootClass = computed(() => (props.theme === "dark" ? "cr cr--dark" : "cr")
 }
 @media (hover: none) {
   .cr-msg__actions {
-    opacity: 1;
+    display: none;
   }
 }
 
@@ -1381,6 +1521,103 @@ const rootClass = computed(() => (props.theme === "dark" ? "cr cr--dark" : "cr")
   color: var(--cd-danger, #ef4444);
 }
 
+
+/* —— 长按菜单（触屏） —— */
+.cr-sheet {
+  position: fixed;
+  inset: 0;
+  z-index: 75;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 8px;
+  padding-bottom: calc(8px + env(safe-area-inset-bottom, 0px));
+  background: rgba(15, 23, 42, 0.4);
+}
+.cr-sheet--light {
+  --cs-bg: var(--bg-secondary, #ffffff);
+  --cs-text: var(--text-primary, #0f172a);
+  --cs-text-2: var(--text-secondary, #475569);
+  --cs-border: var(--border, #e2e8f0);
+  --cs-danger: var(--red, #ef4444);
+}
+.cr-sheet--dark {
+  --cs-bg: #101a2b;
+  --cs-text: rgba(255, 255, 255, 0.92);
+  --cs-text-2: rgba(255, 255, 255, 0.62);
+  --cs-border: rgba(255, 255, 255, 0.1);
+  --cs-danger: #f87171;
+}
+.cr-sheet__panel {
+  width: 100%;
+  max-width: 420px;
+  margin: 0 auto;
+  overflow: hidden;
+  border-radius: 16px;
+  border: 1px solid var(--cs-border);
+  background: var(--cs-bg);
+  color: var(--cs-text);
+  box-shadow: 0 16px 40px rgba(15, 23, 42, 0.24);
+}
+.cr-sheet__item {
+  display: flex;
+  width: 100%;
+  height: 48px;
+  align-items: center;
+  gap: 12px;
+  padding: 0 16px;
+  border: 0;
+  border-bottom: 1px solid var(--cs-border);
+  background: transparent;
+  color: var(--cs-text);
+  font-size: 15px;
+  text-align: left;
+  cursor: pointer;
+}
+.cr-sheet__item:last-child {
+  border-bottom: 0;
+}
+.cr-sheet__item svg {
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+  color: var(--cs-text-2);
+}
+.cr-sheet__item:active {
+  background: color-mix(in srgb, var(--cs-text) 6%, transparent);
+}
+.cr-sheet__item--danger {
+  color: var(--cs-danger);
+}
+.cr-sheet__item--danger svg {
+  color: var(--cs-danger);
+}
+.cr-sheet__item--cancel {
+  justify-content: center;
+  color: var(--cs-text-2);
+}
+.cr-sheet-enter-active,
+.cr-sheet-leave-active {
+  transition: opacity 180ms ease-out;
+}
+.cr-sheet-enter-active .cr-sheet__panel,
+.cr-sheet-leave-active .cr-sheet__panel {
+  transition: transform 180ms ease-out;
+}
+.cr-sheet-enter-from,
+.cr-sheet-leave-to {
+  opacity: 0;
+}
+.cr-sheet-enter-from .cr-sheet__panel,
+.cr-sheet-leave-to .cr-sheet__panel {
+  transform: translateY(8px);
+}
+.cr-sheet-leave-active,
+.cr-sheet-leave-active .cr-sheet__panel {
+  transition-duration: 140ms;
+}
+
 @media (max-width: 720px) {
   .cr-head {
     padding: 0 12px;
@@ -1412,6 +1649,16 @@ const rootClass = computed(() => (props.theme === "dark" ? "cr cr--dark" : "cr")
   .cr-skeleton__avatar,
   .cr-skeleton__bubble {
     animation: none;
+  }
+  .cr-sheet-enter-active,
+  .cr-sheet-leave-active,
+  .cr-sheet-enter-active .cr-sheet__panel,
+  .cr-sheet-leave-active .cr-sheet__panel {
+    transition: none;
+  }
+  .cr-sheet-enter-from .cr-sheet__panel,
+  .cr-sheet-leave-to .cr-sheet__panel {
+    transform: none;
   }
 }
 </style>

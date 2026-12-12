@@ -226,6 +226,10 @@ watch(
 }
 
 @media (max-width: 900px) {
+  .chat-page {
+    height: calc(100vh - var(--sb-h, 60px) - 48px);
+    border-radius: 12px;
+  }
   .chat-page__list {
     width: 100%;
   }
@@ -241,10 +245,11 @@ watch(
   }
 }
 
-@media (max-width: 768px) {
+/* 横屏手机/矮窗口：去掉最小高度，让聊天区贴合可视高度 */
+@media (max-height: 600px) {
   .chat-page {
-    height: calc(100vh - var(--sb-h, 60px) - 48px);
-    border-radius: 12px;
+    min-height: 0;
+    height: calc(100dvh - var(--sb-h, 60px) - 48px);
   }
 }
 

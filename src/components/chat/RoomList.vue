@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed } from "vue";
+import { computed, ref } from "vue";
+import { RouterLink } from "vue-router";
 import type { RoomSummary } from "@/components/community/shared";
 import ChatAvatar from "./ChatAvatar.vue";
 
@@ -45,8 +46,15 @@ function preview(room: RoomSummary): string {
   return "还没有消息";
 }
 
+const q = ref("");
+
 const ordered = computed(() => {
-  const list = [...(props.rooms ?? [])];
+  const keyword = q.value.trim().toLowerCase();
+  const list = [...(props.rooms ?? [])].filter((room) =>
+    keyword
+      ? room.display_name.toLowerCase().includes(keyword) || preview(room).toLowerCase().includes(keyword)
+      : true,
+  );
   return list.sort((a, b) => {
     if (a.kind === "community" && b.kind !== "community") return -1;
     if (b.kind === "community" && a.kind !== "community") return 1;
@@ -68,6 +76,21 @@ function kindLabel(room: RoomSummary): string {
     <div class="rl__head">
       <h2 class="rl__title">聊天</h2>
       <span class="rl__count">{{ ordered.length }}</span>
+      <RouterLink to="/forum?view=friends" class="rl__action" aria-label="添加好友或发起新会话" title="添加好友">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+          <circle cx="10" cy="8" r="3.2" />
+          <path d="M4 19a6 6 0 0 1 12 0" stroke-linecap="round" />
+          <path d="M18 8v6M15 11h6" stroke-linecap="round" />
+        </svg>
+      </RouterLink>
+    </div>
+
+    <div class="rl__search">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+        <circle cx="11" cy="11" r="6" />
+        <path d="m20 20-4.2-4.2" stroke-linecap="round" />
+      </svg>
+      <input v-model="q" type="search" placeholder="搜索会话" aria-label="搜索会话" />
     </div>
 
     <div v-if="rooms === null || loading" class="rl__skeleton" aria-hidden="true">
@@ -80,7 +103,9 @@ function kindLabel(room: RoomSummary): string {
       </div>
     </div>
 
-    <p v-else-if="!ordered.length" class="rl__empty">还没有会话。先去社区添加好友，或者进入社区群。</p>
+    <p v-else-if="!ordered.length" class="rl__empty">
+      {{ q.trim() ? "没有匹配的会话" : "还没有会话。先去社区添加好友，或者进入社区群。" }}
+    </p>
 
     <div v-else class="rl__list" role="list">
       <button
@@ -138,6 +163,59 @@ function kindLabel(room: RoomSummary): string {
   font-size: 12px;
   color: var(--text-muted, #94a3b8);
   font-variant-numeric: tabular-nums;
+}
+.rl__action {
+  display: inline-flex;
+  width: 28px;
+  height: 28px;
+  margin-left: auto;
+  align-items: center;
+  justify-content: center;
+  border-radius: 8px;
+  color: var(--text-muted, #94a3b8);
+  transition: background-color 120ms ease-out, color 120ms ease-out;
+}
+.rl__action svg {
+  width: 16px;
+  height: 16px;
+}
+.rl__action:hover {
+  background: var(--bg-card-hover, #f8fafc);
+  color: var(--text-primary, #0f172a);
+}
+
+.rl__search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+  margin: 8px 12px;
+  padding: 0 8px;
+  height: 32px;
+  border-radius: 8px;
+  background: var(--bg-input, #f8fafc);
+  color: var(--text-muted, #94a3b8);
+  transition: box-shadow 120ms ease-out;
+}
+.rl__search:focus-within {
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--green, #10b981) 16%, transparent);
+}
+.rl__search svg {
+  width: 15px;
+  height: 15px;
+  flex-shrink: 0;
+}
+.rl__search input {
+  width: 100%;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text-primary, #0f172a);
+  font-size: 13px;
+  outline: none;
+}
+.rl__search input::placeholder {
+  color: var(--text-muted, #94a3b8);
 }
 
 .rl__list {

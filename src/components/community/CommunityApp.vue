@@ -10,6 +10,7 @@ import NotificationsView from "./NotificationsView.vue";
 import ProfileView from "./ProfileView.vue";
 import RoomChat from "./RoomChat.vue";
 import RoomsView from "./RoomsView.vue";
+import NavGlyph from "./NavGlyph.vue";
 import {
   Avatar,
   BTN_GHOST,
@@ -350,34 +351,7 @@ function closeActiveRoom() {
             @click="switchView(item.key)"
           >
             <span :class="view === item.key ? 'text-emerald-300' : 'text-white/35'">
-              <svg v-if="item.key === 'feed'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" class="h-[18px] w-[18px]">
-                <rect x="4" y="4" width="16" height="16" rx="2" />
-                <path d="M8 9h8M8 13h8M8 17h5" stroke-linecap="round" />
-              </svg>
-              <svg v-else-if="item.key === 'notifications'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" class="h-[18px] w-[18px]">
-                <path d="M6 9a6 6 0 1112 0c0 4 1.5 5.5 2 6H4c.5-.5 2-2 2-6z" stroke-linejoin="round" />
-                <path d="M10 19a2 2 0 004 0" stroke-linecap="round" />
-              </svg>
-              <svg v-else-if="item.key === 'community'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" class="h-[18px] w-[18px]">
-                <circle cx="9" cy="8" r="3" />
-                <path d="M3.5 19a5.5 5.5 0 0111 0" stroke-linecap="round" />
-                <circle cx="17" cy="9" r="2.2" />
-                <path d="M15.5 13.5A4.5 4.5 0 0121 18" stroke-linecap="round" />
-              </svg>
-              <svg v-else-if="item.key === 'dms'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" class="h-[18px] w-[18px]">
-                <path d="M5 6h14a1 1 0 011 1v9a1 1 0 01-1 1h-8l-4 3v-3H5a1 1 0 01-1-1V7a1 1 0 011-1z" stroke-linejoin="round" />
-                <path d="M8 10h8M8 13h5" stroke-linecap="round" />
-              </svg>
-              <svg v-else-if="item.key === 'groups'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" class="h-[18px] w-[18px]">
-                <rect x="4" y="6" width="16" height="13" rx="2" />
-                <path d="M9 6V4M15 6V4" stroke-linecap="round" />
-                <path d="M8 11h3v3H8zM14 11h2M14 15h2" stroke-linecap="round" />
-              </svg>
-              <svg v-else viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" class="h-[18px] w-[18px]">
-                <circle cx="10" cy="8" r="3.2" />
-                <path d="M4 19a6 6 0 0112 0" stroke-linecap="round" />
-                <path d="M18 8v6M15 11h6" stroke-linecap="round" />
-              </svg>
+              <NavGlyph :name="item.key" :size="18" />
             </span>
             <span class="flex-1">
               <span class="block text-sm font-semibold">{{ item.label }}</span>
@@ -470,21 +444,22 @@ function closeActiveRoom() {
       </aside>
 
       <main class="min-w-0 flex-1">
-        <div class="mb-4 flex gap-2 overflow-x-auto pb-1 lg:hidden">
+        <div class="mb-4 grid grid-cols-3 gap-1 min-[360px]:grid-cols-6 lg:hidden">
           <button
             v-for="item in NAV"
             :key="item.key"
-            :class="`relative shrink-0 rounded-xl border px-3 py-2 text-xs font-semibold transition ${
+            :class="`relative flex flex-col items-center justify-center gap-1 rounded-xl border px-1 py-2 text-[10px] font-semibold leading-none transition ${
               view === item.key
                 ? 'border-emerald-400/30 bg-emerald-500/15 text-emerald-300'
                 : 'border-white/10 bg-white/[0.04] text-white/45'
             }`"
             @click="switchView(item.key)"
           >
-            {{ item.label }}
+            <NavGlyph :name="item.key" :size="16" />
+            <span class="mt-1">{{ item.label }}</span>
             <span
               v-if="badgeOf(item.key) > 0"
-              class="ml-1 rounded-lg bg-emerald-500 px-1 py-1 text-[9px] font-bold text-[#04120c] tabular-nums"
+              class="absolute right-1 top-1 min-w-[16px] rounded-lg bg-emerald-500 px-1 text-center text-[9px] font-bold leading-4 text-[#04120c] tabular-nums"
             >
               {{ badgeOf(item.key) > 99 ? "99+" : badgeOf(item.key) }}
             </span>
