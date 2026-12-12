@@ -2,7 +2,7 @@
 import { computed, ref, watch } from "vue";
 import { api } from "@/lib/api";
 import type { Me } from "@/stores/auth";
-import Modal from "@/components/Modal.vue";
+import CommunityModal from "@/components/community/CommunityModal.vue";
 import {
   Avatar,
   BTN_GHOST,
@@ -29,9 +29,8 @@ const emit = defineEmits<{
   (e: "go-friends"): void;
 }>();
 
-const MODAL_PANEL =
-  "relative w-full max-w-lg rounded-2xl border border-white/10 bg-[#101a2c] p-6 shadow-[0_1px_2px_rgba(0,0,0,0.3),0_24px_48px_rgba(0,0,0,0.45)]";
 
+const isAdmin = computed(() => props.me.role === "admin");
 const rooms = ref<RoomSummary[] | null>(null);
 const roomsError = ref("");
 
@@ -367,8 +366,8 @@ function openAlias(c: Contact) {
             </button>
             <button
               class="rounded-lg bg-emerald-500/15 px-2 py-1 text-[10px] font-semibold text-emerald-300 disabled:opacity-40"
-              :disabled="busy === u.id || (u.friend_status || (u.is_contact ? 'accepted' : 'none')) !== 'accepted'"
-              :title="(u.friend_status || (u.is_contact ? 'accepted' : 'none')) === 'accepted' ? '发私信' : '对方同意好友申请后才能发私信'"
+              :disabled="busy === u.id || (!isAdmin && (u.friend_status || (u.is_contact ? 'accepted' : 'none')) !== 'accepted')"
+              :title="isAdmin ? '管理员可直接发起私信' : (u.friend_status || (u.is_contact ? 'accepted' : 'none')) === 'accepted' ? '发私信' : '对方同意好友申请后才能发私信'"
               @click="startDm(u.id, u.username)"
             >
               发私信
@@ -417,11 +416,10 @@ function openAlias(c: Contact) {
       </div>
     </div>
 
-    <Modal
+    <CommunityModal
       :open="aliasTarget !== null"
       :on-close="() => (aliasTarget = null)"
-      overlay-class-name="z-[70] bg-black/65"
-      :panel-class-name="MODAL_PANEL"
+      size="lg"
       label="设置好友备注"
     >
       <div class="mb-4 flex items-center justify-between">
@@ -440,7 +438,7 @@ function openAlias(c: Contact) {
           <button :class="BTN_PRIMARY" @click="saveAlias()">保存</button>
         </div>
       </div>
-    </Modal>
+    </CommunityModal>
   </div>
 
   <div v-else-if="mode === 'groups'" class="flex flex-col gap-4">
@@ -504,11 +502,10 @@ function openAlias(c: Contact) {
       </button>
     </div>
 
-    <Modal
+    <CommunityModal
       :open="groupOpen"
       :on-close="() => (groupOpen = false)"
-      overlay-class-name="z-[70] bg-black/65"
-      :panel-class-name="MODAL_PANEL"
+      size="lg"
       label="创建群聊"
     >
       <div class="mb-4 flex items-center justify-between">
@@ -531,7 +528,7 @@ function openAlias(c: Contact) {
           </button>
         </div>
       </div>
-    </Modal>
+    </CommunityModal>
   </div>
 
   <div v-else class="flex flex-col gap-4">

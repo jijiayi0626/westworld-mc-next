@@ -139,7 +139,7 @@ async function getForumShowConfig(
 // 惰性建表只做一次（模块级缓存）；新增列通过 PRAGMA 检测后补齐
 let schemaReady = false;
 
-async function ensureChatSchema(db: D1Database): Promise<void> {
+export async function ensureChatSchema(db: D1Database): Promise<void> {
   if (schemaReady) return;
   try {
     await db.batch([
@@ -329,7 +329,7 @@ async function dmPeerId(db: D1Database, roomId: number, userId: number): Promise
 }
 
 /** 每次读取房间列表时自动加入社区群 */
-async function ensureCommunityMembership(db: D1Database, userId: number): Promise<void> {
+export async function ensureCommunityMembership(db: D1Database, userId: number): Promise<void> {
   try {
     await db
       .prepare("INSERT OR IGNORE INTO chat_room_members (room_id, user_id, role) VALUES (?, ?, 'member')")
@@ -489,7 +489,9 @@ async function sendTextCore(
   if (!(await memberOf(db, roomId, user.id))) return { ok: false, message: "你不在该会话中", status: 403 };
   if (room.kind === "dm") {
     const peer = await dmPeerId(db, roomId, user.id);
-    if (!peer || !(await areFriends(db, user.id, peer))) {
+    // owner_id 非空表示这条私信由管理员强制发起，双方都可以回复
+    const forced = Boolean(room.owner_id);
+    if (!peer || (!forced && !(await areFriends(db, user.id, peer)))) {
       return { ok: false, message: "对方还不是你的好友，无法发送私信", status: 403 };
     }
   }
@@ -574,7 +576,9 @@ async function sendImageCore(
   if (!(await memberOf(db, roomId, user.id))) return { ok: false, message: "你不在该会话中", status: 403 };
   if (room.kind === "dm") {
     const peer = await dmPeerId(db, roomId, user.id);
-    if (!peer || !(await areFriends(db, user.id, peer))) {
+    // owner_id 非空表示这条私信由管理员强制发起，双方都可以回复
+    const forced = Boolean(room.owner_id);
+    if (!peer || (!forced && !(await areFriends(db, user.id, peer)))) {
       return { ok: false, message: "对方还不是你的好友，无法发送私信", status: 403 };
     }
   }
@@ -1464,7 +1468,8 @@ app.post("/dm", requireAuth, async (c) => {
     .first<{ id: number }>();
   if (!target) return fail("玩家不存在", 404);
 
-  if (!(await areFriends(db, user.id, targetId))) {
+  const forced = user.role === "admin";
+  if (!forced && !(await areFriends(db, user.id, targetId))) {
     return fail("请先发送好友申请，对方同意后才能发私信", 403);
   }
 
@@ -1481,7 +1486,8 @@ app.post("/dm", requireAuth, async (c) => {
   let roomId = existing?.id || 0;
   if (!roomId) {
     const result = await db
-      .prepare("INSERT INTO chat_rooms (kind, name, owner_id) VALUES ('dm', '', NULL)")
+      .prepare("INSERT INTO chat_rooms (kind, name, owner_id) VALUES ('dm', '', ?)")
+      .bind(forced ? user.id : null)
       .run();
     roomId = Number(result.meta.last_row_id);
     await db.batch([

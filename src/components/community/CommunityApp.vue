@@ -4,7 +4,7 @@ import { RouterLink } from "vue-router";
 import { api } from "@/lib/api";
 import { useAuth } from "@/stores/auth";
 import { useSiteContent } from "@/stores/site";
-import Modal from "@/components/Modal.vue";
+import CommunityModal from "@/components/community/CommunityModal.vue";
 import FeedView from "./FeedView.vue";
 import NotificationsView from "./NotificationsView.vue";
 import ProfileView from "./ProfileView.vue";
@@ -42,8 +42,6 @@ const STATUS_OPTIONS: [PresenceStatus, string, string][] = [
   ["invisible", "隐身", "显示为离线"],
 ];
 
-const MODAL_PANEL =
-  "relative w-full max-w-lg rounded-2xl border border-white/10 bg-[#101a2c] p-6 shadow-[0_1px_2px_rgba(0,0,0,0.3),0_24px_48px_rgba(0,0,0,0.45)]";
 
 const { state: authState, refresh } = useAuth();
 const siteContent = useSiteContent();
@@ -534,11 +532,10 @@ function closeActiveRoom() {
       </main>
     </div>
 
-    <Modal
+    <CommunityModal
       :open="statusOpen"
       :on-close="() => (statusOpen = false)"
-      overlay-class-name="z-[70] bg-black/65"
-      :panel-class-name="MODAL_PANEL"
+      size="lg"
       label="设置在线状态"
     >
       <div class="mb-4 flex items-center justify-between">
@@ -583,6 +580,6 @@ function closeActiveRoom() {
           <button :class="BTN_PRIMARY" @click="saveStatus()">保存</button>
         </div>
       </div>
-    </Modal>
+    </CommunityModal>
   </div>
 </template>
