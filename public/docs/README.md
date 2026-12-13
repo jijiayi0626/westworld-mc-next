@@ -1,6 +1,6 @@
 # Westworld 西域之光 · MC 服务器宣传网站（mc-next）
 
-我的世界原版生存服务器「西域之光（westworld）」的官方网站。基于 **Next.js 静态导出 + Cloudflare Workers（Hono）+ D1 + R2** 的现代架构，支持后台可视化配置站点内容、玩家注册登录、论坛（公告 + 聊天室）、工单、入服申请、商城（可对接服务器经济插件）等完整功能。
+我的世界原版生存服务器「西域之光（westworld）」的官方网站。基于 **Vue 3 + Vite 静态构建 + Cloudflare Workers（Hono）+ D1 + R2** 的现代架构，支持后台可视化配置站点内容、玩家注册登录、论坛（公告 + 聊天室）、工单、入服申请、商城（可对接服务器经济插件）等完整功能。
 
 - 服务器地址：`sdcmc.chipzz.top:23400`（Java / 基岩版通用，Geyser 已接入）
 - 游戏版本：Java 1.7 - 26.2 / Bedrock 26.0 - 26.40
@@ -79,7 +79,7 @@
                                 └── 定时任务（cron */5：服务器巡检 + 心跳）
 ```
 
-- 前端：Next.js 14（App Router，静态导出 `output: export`）+ Tailwind CSS，全站内联 SVG 图标（无外部图标库 / 字体依赖，离线可用）
+- 前端：Vue 3 + Vite（纯静态 SPA，产物在 `out/`）+ Tailwind CSS；导航与消息图标为内联 SVG，交互动效遵循 `prefers-reduced-motion`
 - 后端：Hono on Workers；环境变量与密钥见「部署上线」
 - 数据：两套 D1（主库 + 论坛库）与 R2 对象存储
 
@@ -110,7 +110,7 @@ public/
 
 ```bash
 npm install
-npm run dev      # Next.js 前端开发
+npm run dev      # Vite 开发服务器
 npx wrangler dev # Workers 本地调试（需配置 D1/R2/DO 绑定）
 npm run build    # 静态导出到 out/
 ```

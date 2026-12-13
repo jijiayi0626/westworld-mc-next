@@ -337,7 +337,7 @@ function closeActiveRoom() {
       </div>
     </header>
 
-    <div class="relative mx-auto flex w-full max-w-[1320px] gap-6 px-4 py-6 md:px-6">
+    <div :class="`relative mx-auto flex w-full max-w-[1320px] gap-6 px-4 pt-6 md:px-6 lg:pb-6 ${active ? 'pb-6' : 'pb-24'}`">
       <aside class="hidden w-[230px] shrink-0 lg:block">
         <nav :class="`${CARD} flex flex-col gap-1 p-2`">
           <button
@@ -442,28 +442,6 @@ function closeActiveRoom() {
       </aside>
 
       <main class="min-w-0 flex-1">
-        <div class="mb-4 grid grid-cols-3 gap-1 min-[360px]:grid-cols-6 lg:hidden">
-          <button
-            v-for="item in NAV"
-            :key="item.key"
-            :class="`relative flex flex-col items-center justify-center gap-1 rounded-xl border px-1 py-2 text-[10px] font-semibold leading-none transition ${
-              view === item.key
-                ? 'border-emerald-400/30 bg-emerald-500/15 text-emerald-300'
-                : 'border-white/10 bg-white/[0.04] text-white/45'
-            }`"
-            @click="switchView(item.key)"
-          >
-            <NavGlyph :name="item.key" :size="16" />
-            <span class="mt-1">{{ item.label }}</span>
-            <span
-              v-if="badgeOf(item.key) > 0"
-              class="absolute right-1 top-1 min-w-[16px] rounded-lg bg-emerald-500 px-1 text-center text-[9px] font-bold leading-4 text-[#04120c] tabular-nums"
-            >
-              {{ badgeOf(item.key) > 99 ? "99+" : badgeOf(item.key) }}
-            </span>
-          </button>
-        </div>
-
         <ProfileView
           v-if="profileId"
           :user-id="profileId"
@@ -531,6 +509,34 @@ function closeActiveRoom() {
         />
       </main>
     </div>
+
+    <nav
+      v-if="!active"
+      class="fixed inset-x-0 bottom-0 z-40 border-t border-white/10 bg-[#0b1220]/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden"
+      aria-label="社区导航"
+    >
+      <div class="mx-auto flex max-w-[1320px] items-stretch">
+        <button
+          v-for="item in NAV"
+          :key="item.key"
+          :class="`relative flex flex-1 flex-col items-center justify-center gap-1 py-2 text-[10px] font-semibold leading-none transition active:bg-white/5 ${
+            view === item.key ? 'text-emerald-300' : 'text-white/40'
+          }`"
+          @click="switchView(item.key)"
+        >
+          <span class="relative">
+            <NavGlyph :name="item.key" :size="20" />
+            <span
+              v-if="badgeOf(item.key) > 0"
+              class="absolute -right-2 -top-1.5 min-w-[15px] rounded-md bg-emerald-500 px-1 text-center text-[9px] font-bold leading-4 text-[#04120c] tabular-nums"
+            >
+              {{ badgeOf(item.key) > 99 ? "99+" : badgeOf(item.key) }}
+            </span>
+          </span>
+          <span>{{ item.label }}</span>
+        </button>
+      </div>
+    </nav>
 
     <CommunityModal
       :open="statusOpen"

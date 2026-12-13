@@ -1,6 +1,6 @@
 # Westworld 西域之光 · MC 服务器宣传网站（mc-next）
 
-我的世界原版生存服务器「西域之光（westworld）」的官方网站。基于 **Next.js 静态导出 + Cloudflare Workers（Hono）+ D1 + R2** 的现代架构，支持后台可视化配置站点内容、玩家注册登录、论坛（公告 + 聊天室）、工单、入服申请、商城（可对接服务器经济插件）等完整功能。
+我的世界原版生存服务器「西域之光（westworld）」的官方网站。基于 **Vue 3 + Vite 静态构建 + Cloudflare Workers（Hono）+ D1 + R2** 的现代架构，支持后台可视化配置站点内容、玩家注册登录、论坛（公告 + 聊天室）、工单、入服申请、商城（可对接服务器经济插件）等完整功能。
 
 - 服务器地址：`sdcmc.chipzz.top:23400`（Java / 基岩版通用，Geyser 已接入）
 - 游戏版本：Java 1.7 - 26.2 / Bedrock 26.0 - 26.40
@@ -79,7 +79,7 @@
                                 └── 定时任务（cron */5：服务器巡检 + 心跳）
 ```
 
-- 前端：Next.js 14（App Router，静态导出 `output: export`）+ Tailwind CSS，全站内联 SVG 图标（无外部图标库 / 字体依赖，离线可用）
+- 前端：Vue 3 + Vite（纯静态 SPA，产物在 `out/`）+ Tailwind CSS；导航与消息图标为内联 SVG，交互动效遵循 `prefers-reduced-motion`
 - 后端：Hono on Workers；环境变量与密钥见「部署上线」
 - 数据：两套 D1（主库 + 论坛库）与 R2 对象存储
 
@@ -89,19 +89,25 @@
 
 ```
 src/
-├── app/
-│   ├── (public)/        # 前台静态页面
-│   ├── user/            # 用户中心
-│   └── admin/           # 管理后台
-├── components/          # Navbar / Shell / GalleryGrid / ui 等
-├── worker/
-│   ├── index.ts         # 路由挂载 + 定时任务
-│   ├── routes/          # auth / forum / chat / shop / monitor / rcon / ai ...
-│   ├── lib/             # auth / http / validate / cipher / log
-│   └── db/schema.sql    # 主库建表
+├── main.ts / App.vue    # 应用入口
+├── router/              # 路由表；按 meta.css 分区加载样式并预取
+├── views/               # public / user / admin 页面
+├── components/
+│   ├── Shell.vue        # 用户中心 / 后台外壳（侧栏 + 顶栏）
+│   ├── community/       # 社区：动态、通知、社区群、私信、群聊、个人资料
+│   ├── chat/            # 聊天面板 / 会话列表 / 房间逻辑（明暗两套主题）
+│   └── ui/              # Fuxsto 组件封装（按钮 / 卡片 / 输入 / 徽标 / 空状态）
+├── lib/                 # api / route-css / content / version
+├── stores/              # 鉴权与站点状态
+├── themes/              # 主题包（theme.json / Layout / Home / Nav / theme.css）
+└── worker/
+    ├── index.ts         # Hono 挂载 + 定时任务
+    ├── routes/          # auth / forum / chat / shop / monitor / rcon / ai ...
+    ├── lib/             # auth / http / validate / cipher / log
+    └── db/              # schema.sql（主库）/ schema-forum.sql（论坛库）
 public/
-├── css/                 # 主题样式（鸿蒙风打磨层 / 移动端适配）
-└── docs/                # README / CHANGELOG 静态副本（后台「关于」在线查看）
+├── css/                 # 分区样式：front / admin / user / shell / fuxsto
+└── docs/                # 文档静态副本（后台「关于」在线查看）
 ```
 
 ---
@@ -110,7 +116,7 @@ public/
 
 ```bash
 npm install
-npm run dev      # Next.js 前端开发
+npm run dev      # Vite 开发服务器
 npx wrangler dev # Workers 本地调试（需配置 D1/R2/DO 绑定）
 npm run build    # 静态导出到 out/
 ```
