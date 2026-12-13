@@ -68,8 +68,10 @@ app.post("/register", async (c) => {
 
   // 社区群对所有人开放：注册成功即入群，不依赖用户是否打开过聊天
   try {
-    await ensureChatSchema(c.env.DB);
-    await ensureCommunityMembership(c.env.DB, userId);
+    // 聊天数据在 FORUM_DB（与用户库分离），没有绑定独立库时才回落到主库
+    const chatDb = c.env.FORUM_DB ?? c.env.DB;
+    await ensureChatSchema(chatDb);
+    await ensureCommunityMembership(chatDb, userId);
   } catch (e) {
     console.log("[register] join community failed:", e instanceof Error ? e.message : e);
   }
