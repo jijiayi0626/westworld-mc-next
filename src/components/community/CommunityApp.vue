@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from "vue";
+import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { RouterLink } from "vue-router";
 import { api } from "@/lib/api";
 import { useAuth } from "@/stores/auth";
@@ -119,7 +119,20 @@ async function saveStatus() {
   }
 }
 
+const srv = ref<{ status: string; players_online: number; max_players: number } | null>(null);
+let srvTimer: number | undefined;
+
 onMounted(() => {
+  const loadSrv = () => {
+    api<Array<{ status: string; players_online: number; max_players: number }>>("/monitor/status")
+      .then((list) => {
+        srv.value = Array.isArray(list) && list.length ? list[0] : null;
+      })
+      .catch(() => undefined);
+  };
+  void loadSrv();
+  srvTimer = window.setInterval(loadSrv, 60000);
+
   api<CommunityLimits>("/chat/limits")
     .then((v) => {
       limits.value = v;
@@ -132,6 +145,8 @@ onMounted(() => {
   const uid = Number(sp.get("user")) || 0;
   if (uid > 0) profileId.value = uid;
 });
+
+onBeforeUnmount(() => window.clearInterval(srvTimer));
 
 async function loadUnread() {
   if (!user.value) {
@@ -323,6 +338,17 @@ function closeActiveRoom() {
         </RouterLink>
 
         <div class="ml-auto flex items-center gap-2">
+          <span
+            v-if="srv"
+            class="hidden items-center gap-1.5 rounded-lg border border-white/10 bg-white/[0.05] px-2 py-1 text-[10px] font-semibold tabular-nums text-white/60 min-[360px]:inline-flex"
+            :title="srv.status === 'online' ? '服务器在线人数' : '服务器当前离线'"
+          >
+            <span :class="`h-1.5 w-1.5 rounded-full ${srv.status === 'online' ? 'bg-emerald-400' : 'bg-white/30'}`" />
+            <template v-if="srv.status === 'online'">
+              {{ srv.players_online }}{{ srv.max_players ? ` / ${srv.max_players}` : "" }} 在线
+            </template>
+            <template v-else>离线</template>
+          </span>
           <RouterLink to="/" :class="`${BTN_GHOST} hidden !px-3 !py-2 !text-xs sm:inline-flex`">返回官网</RouterLink>
           <RouterLink
             v-if="user"
@@ -337,7 +363,7 @@ function closeActiveRoom() {
       </div>
     </header>
 
-    <div :class="`relative mx-auto flex w-full max-w-[1320px] gap-6 px-4 pt-6 md:px-6 lg:pb-6 ${active ? 'pb-6' : 'pb-24'}`">
+    <div :class="`relative mx-auto flex w-full max-w-[1320px] gap-6 px-4 pt-6 md:px-6 lg:pb-6 ${active ? 'pb-6' : 'pb-24 md:pb-32'}`">
       <aside class="hidden w-[230px] shrink-0 lg:block">
         <nav :class="`${CARD} flex flex-col gap-1 p-2`">
           <button
@@ -512,19 +538,19 @@ function closeActiveRoom() {
 
     <nav
       v-if="!active"
-      class="fixed inset-x-0 bottom-0 z-40 border-t border-white/10 bg-[#0b1220]/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden"
+      class="fixed inset-x-0 bottom-0 z-40 border-t border-white/10 bg-[#0b1220]/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:inset-x-4 md:bottom-4 md:rounded-2xl md:border md:pb-0 md:shadow-[0_16px_40px_rgba(0,0,0,0.45)] lg:hidden"
       aria-label="社区导航"
     >
       <div class="mx-auto flex max-w-[1320px] items-stretch">
         <button
           v-for="item in NAV"
           :key="item.key"
-          :class="`relative flex flex-1 flex-col items-center justify-center gap-1 py-2 text-[10px] font-semibold leading-none transition active:bg-white/5 ${
+          :class="`relative flex flex-1 flex-col items-center justify-center gap-1 py-2.5 text-[11px] font-semibold leading-none transition active:bg-white/5 md:gap-1.5 md:py-3 md:text-[12px] ${
             view === item.key ? 'text-emerald-300' : 'text-white/40'
           }`"
           @click="switchView(item.key)"
         >
-          <span class="relative">
+          <span class="relative [&>svg]:h-[22px] [&>svg]:w-[22px] md:[&>svg]:h-6 md:[&>svg]:w-6">
             <NavGlyph :name="item.key" :size="20" />
             <span
               v-if="badgeOf(item.key) > 0"

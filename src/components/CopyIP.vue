@@ -50,7 +50,7 @@ async function handleCopy() {
         fill="#86d562"
       />
     </svg>
-    <div class="relative flex justify-center items-center w-[140px] h-6 overflow-hidden">
+    <div class="texto-boton">
       <span
         :class="[
           'absolute whitespace-nowrap transition-all duration-300',

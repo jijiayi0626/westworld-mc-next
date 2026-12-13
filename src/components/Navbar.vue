@@ -111,7 +111,7 @@ async function onLogout() {
           <path d="M4 12H20" />
           <path d="M12 4V20" />
         </svg>
-        <span class="logo-text truncate max-w-[46vw] sm:max-w-none">
+        <span class="logo-text truncate max-w-[56vw] text-base sm:max-w-none sm:text-xl">
           {{ content.site.nav_brand }}
         </span>
       </RouterLink>
