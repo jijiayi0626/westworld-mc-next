@@ -2,7 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { api } from "@/lib/api";
 import type { Me } from "@/stores/auth";
-import Modal from "@/components/Modal.vue";
+import CommunityModal from "@/components/community/CommunityModal.vue";
 import {
   Avatar,
   BTN_GHOST,
@@ -38,10 +38,6 @@ const BOARD_FILTERS = [
   { key: "guide", name: "攻略教程" },
 ];
 
-const MODAL_PANEL_2XL =
-  "relative w-full max-w-2xl rounded-2xl border border-white/10 bg-[#101a2c] p-6 shadow-[0_1px_2px_rgba(0,0,0,0.3),0_24px_48px_rgba(0,0,0,0.45)]";
-const MODAL_PANEL_MD =
-  "relative w-full max-w-md rounded-2xl border border-white/10 bg-[#101a2c] p-6 shadow-[0_1px_2px_rgba(0,0,0,0.3),0_24px_48px_rgba(0,0,0,0.45)]";
 
 interface Announcement {
   id: number;
@@ -672,11 +668,10 @@ function onReplyImageChange(e: Event) {
     </aside>
 
     <!-- 发帖 -->
-    <Modal
+    <CommunityModal
       :open="composing"
       :on-close="() => (composing = false)"
-      overlay-class-name="z-[70] bg-black/65"
-      :panel-class-name="MODAL_PANEL_2XL"
+      size="2xl"
       label="发布社区动态"
     >
       <div class="mb-4 flex items-center justify-between">
@@ -737,14 +732,13 @@ function onReplyImageChange(e: Event) {
           </div>
         </div>
       </div>
-    </Modal>
+    </CommunityModal>
 
     <!-- 帖子详情 -->
-    <Modal
+    <CommunityModal
       :open="detailId !== null"
       :on-close="closeDetail"
-      overlay-class-name="z-[70] bg-black/65"
-      :panel-class-name="MODAL_PANEL_2XL"
+      size="2xl"
       label="帖子详情"
     >
       <div class="mb-4 flex items-center justify-between">
@@ -929,14 +923,13 @@ function onReplyImageChange(e: Event) {
         </div>
         <div v-if="actionError" class="mt-2"><Note :text="actionError" /></div>
       </div>
-    </Modal>
+    </CommunityModal>
 
     <!-- 举报 -->
-    <Modal
+    <CommunityModal
       :open="!!reportTarget"
       :on-close="() => (reportTarget = null)"
-      overlay-class-name="z-[70] bg-black/65"
-      :panel-class-name="MODAL_PANEL_MD"
+      size="md"
       label="举报内容"
     >
       <div class="mb-4 flex items-center justify-between">
@@ -984,6 +977,6 @@ function onReplyImageChange(e: Event) {
           </button>
         </div>
       </div>
-    </Modal>
+    </CommunityModal>
   </div>
 </template>

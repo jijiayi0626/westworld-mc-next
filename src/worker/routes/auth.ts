@@ -10,6 +10,7 @@ import { logUserAction } from "../lib/log";
 import { getSecret, sessionCookie, readToken } from "../lib/auth";
 import { revokeInuTokenForUser } from "../lib/inu";
 import { loadMailConfig, mailEnabled, sendMail, renderEmail } from "../lib/mail";
+import { ensureChatSchema, ensureCommunityMembership } from "./chat";
 
 const app = new Hono<AppEnv>();
 
@@ -64,6 +65,14 @@ app.post("/register", async (c) => {
 
   const userId = Number(result.meta.last_row_id);
   const token = await signToken({ sub: String(userId), username, role: "user" }, getSecret(c));
+
+  // 社区群对所有人开放：注册成功即入群，不依赖用户是否打开过聊天
+  try {
+    await ensureChatSchema(c.env.DB);
+    await ensureCommunityMembership(c.env.DB, userId);
+  } catch (e) {
+    console.log("[register] join community failed:", e instanceof Error ? e.message : e);
+  }
 
   await logUserAction(c.env.DB, userId, "register", "新用户注册", getClientIp(c), getUa(c));
 

@@ -1,4 +1,4 @@
-import { defineComponent, h, type PropType } from "vue";
+import { defineComponent, h, ref, watch, type PropType } from "vue";
 
 export type CommunityView = "feed" | "community" | "dms" | "groups" | "friends" | "notifications";
 
@@ -196,8 +196,11 @@ export const Avatar = defineComponent({
     rounded: { type: String, default: "rounded-xl" },
   },
   setup(props) {
+    const failed = ref(false);
+    watch(() => props.src, () => (failed.value = false));
     return () => {
       const label = (props.name || "?").trim().slice(0, 1).toUpperCase();
+      const showImage = !!props.src && !failed.value;
       return h(
         "div",
         {
@@ -205,8 +208,14 @@ export const Avatar = defineComponent({
           class: `relative shrink-0 overflow-hidden border border-white/10 bg-white/10 ${props.rounded}`,
         },
         [
-          props.src
-            ? h("img", { src: props.src, alt: props.name || "头像", class: "h-full w-full object-cover" })
+          showImage
+            ? h("img", {
+                src: props.src || "",
+                alt: props.name || "头像",
+                loading: "lazy",
+                class: "h-full w-full object-cover",
+                onError: () => (failed.value = true),
+              })
             : h(
                 "span",
                 {
