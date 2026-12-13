@@ -94,7 +94,7 @@ src/
 ├── views/               # public / user / admin 页面
 ├── components/
 │   ├── Shell.vue        # 用户中心 / 后台外壳（侧栏 + 顶栏）
-│   ├── community/       # 社区：动态、通知、社区群、私信、群聊、个人资料
+│   ├── community/       # 社区：动态、消息（社区群 / 群聊 / 私信 / 好友）、通知、个人资料
 │   ├── chat/            # 聊天面板 / 会话列表 / 房间逻辑（明暗两套主题）
 │   └── ui/              # Fuxsto 组件封装（按钮 / 卡片 / 输入 / 徽标 / 空状态）
 ├── lib/                 # api / route-css / content / version

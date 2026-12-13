@@ -20,7 +20,9 @@
 
 @layer components {
   .container-mc {
-    @apply max-w-container mx-auto px-6;
+    @apply max-w-container mx-auto;
+    padding-left: clamp(12px, 3vw, 32px);
+    padding-right: clamp(12px, 3vw, 32px);
   }
 
   .glass-card {
@@ -112,7 +114,7 @@
 }
 /* 导航精简：「更多」下拉仅桌面端；低频页面仅移动端抽屉显示 */
 .nav-more-toggle { display: none; }
-@media (min-width: 768px) {
+@media (min-width: 1024px) {
   .nav-more-toggle { display: block; }
   .nav-links .nav-more-item { display: none; }
 }
@@ -164,9 +166,9 @@ body.nav-open {
 }
 
 /* ============================================================
-   移动端（≤767px）：左侧抽屉导航
+   平板与手机（≤1023px）：左侧抽屉导航
    ============================================================ */
-@media (max-width: 767px) {
+@media (max-width: 1023px) {
   .nav-links {
     position: fixed;
     top: var(--nav-height, 80px);
@@ -243,6 +245,19 @@ body.nav-open {
     text-align: center;
     padding: 12px 16px;
     border-radius: 8px;
+  }
+  .nav-backdrop {
+    position: fixed;
+    inset: var(--nav-height, 80px) 0 0 0;
+    background: rgba(0, 0, 0, 0.45);
+    opacity: 0;
+    visibility: hidden;
+    transition: opacity 0.25s ease, visibility 0.25s ease;
+    z-index: 997;
+  }
+  .nav-backdrop.active {
+    opacity: 1;
+    visibility: visible;
   }
 }
 
@@ -427,6 +442,60 @@ body.nav-open {
 }
 
 /* ============================================================
+   手机端横向溢出兜底（步骤卡 / 联系表单）
+   窄屏下这两块会被内容撑开，这里把栅格和卡片收回容器宽度
+   ============================================================ */
+@media (max-width: 992px) {
+  .steps-container {
+    width: 100%;
+  }
+  .steps-container .scroll-fade-up {
+    width: 100%;
+    max-width: 500px;
+    min-width: 0;
+  }
+  .steps-container .step-card {
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+  }
+  .step-number {
+    top: 4px;
+    right: 8px;
+    font-size: 3.2rem;
+  }
+  .server-address-box {
+    min-width: 0;
+  }
+  .server-address-box span {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  #contact .contact-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  #contact .contact-grid > *,
+  #contact .contact-rules,
+  #contact .contact-form {
+    min-width: 0;
+  }
+  #contact .rules-list li,
+  #contact .rule-text {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  #contact .contact-form input,
+  #contact .contact-form textarea,
+  #contact .contact-form select {
+    width: 100%;
+    min-width: 0;
+  }
+}
+
+/* ============================================================
    公开站区块标题装饰（覆盖 front.css 的纯白标题）
    ============================================================ */
 .section-title {
@@ -583,7 +652,7 @@ body.nav-open {
 .nav-links a:hover {
   background: rgba(255, 255, 255, 0.08);
 }
-@media (min-width: 768px) {
+@media (min-width: 1024px) {
   .nav-links a {
     padding: 8px 12px;
   }

@@ -242,6 +242,7 @@ CREATE TABLE IF NOT EXISTS game_servers (
   motd TEXT DEFAULT '',                        -- 巡检采集的服务器 MOTD 纯文本（MineBBS/mcsrvstat）
   players_online INTEGER NOT NULL DEFAULT 0,
   max_players INTEGER NOT NULL DEFAULT 0,
+  players_list TEXT DEFAULT '[]',              -- 在线玩家名单（探测源支持 query 时才有）
   last_check TEXT,
   created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );

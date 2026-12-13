@@ -118,11 +118,11 @@ async function onLogout() {
 
       <div class="flex items-center gap-3 sm:gap-4">
         <!-- 桌面端服务器状态 -->
-        <ServerStatus class="hidden md:inline-flex" />
+        <ServerStatus class="hidden lg:inline-flex" />
 
         <button
           type="button"
-          :class="['hamburger md:hidden cursor-pointer z-[1001]', open ? 'active' : '']"
+          :class="['hamburger lg:hidden cursor-pointer z-[1001]', open ? 'active' : '']"
           aria-label="切换菜单"
           :aria-expanded="open"
           @click="open = !open"
@@ -234,7 +234,7 @@ async function onLogout() {
   </nav>
 
   <div
-    :class="['nav-backdrop md:hidden', open ? 'active' : '']"
+    :class="['nav-backdrop lg:hidden', open ? 'active' : '']"
     aria-hidden="true"
     @click="open = false"
   />

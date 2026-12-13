@@ -1633,6 +1633,42 @@ const rootClass = computed(() => (props.theme === "dark" ? "cr cr--dark" : "cr")
   }
 }
 
+@media (max-width: 480px) {
+  .cr-head {
+    height: 56px;
+    gap: 8px;
+    padding: 0 8px;
+  }
+  .cr-body {
+    padding: 10px 12px 4px;
+  }
+  .cr-msg {
+    gap: 6px;
+  }
+  .cr-msg__main {
+    max-width: 84%;
+  }
+  .cr-compose {
+    padding: 6px 8px 10px;
+  }
+  .cr-bar {
+    gap: 6px;
+    padding: 6px;
+  }
+  .cr-send {
+    padding: 0 12px;
+  }
+}
+
+@media (max-height: 620px) {
+  .cr-skeleton {
+    padding: 4px 0;
+  }
+  .cr-msg {
+    margin-bottom: 8px;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .cr-icon-btn,
   .cr-link,

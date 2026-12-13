@@ -250,7 +250,7 @@
   position: relative;
   max-width: 1180px;
   margin: 0 auto;
-  padding: 0 24px 90px;
+  padding: 0 clamp(12px, 3vw, 32px) clamp(56px, 8vw, 90px);
   overflow: hidden;
 }
 
@@ -265,7 +265,7 @@
 :root[data-frontend="v3"] .m3-hero {
   position: relative;
   z-index: 1;
-  padding: 96px 0 64px;
+  padding: clamp(48px, 8vw, 96px) 0 clamp(40px, 6vw, 64px);
   max-width: 860px;
 }
 
@@ -363,16 +363,16 @@
 
 :root[data-frontend="v3"] .m3-stats {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(132px, 1fr));
   gap: 1px;
-  margin-top: 48px;
+  margin-top: clamp(32px, 5vw, 48px);
   border-radius: var(--m3-radius);
   border: 1px solid var(--m3-line);
   background: var(--m3-line);
   overflow: hidden;
 }
 :root[data-frontend="v3"] .m3-stat {
-  padding: 16px 24px;
+  padding: clamp(12px, 1.6vw, 16px) clamp(16px, 2.2vw, 24px);
   background: #131b2a;
 }
 :root[data-frontend="v3"] .m3-stat strong {
@@ -394,7 +394,7 @@
 :root[data-frontend="v3"] .m3-section {
   position: relative;
   z-index: 1;
-  padding: 64px 0 12px;
+  padding: clamp(40px, 6vw, 64px) 0 12px;
 }
 :root[data-frontend="v3"] .m3-section-head {
   max-width: 640px;
@@ -424,11 +424,11 @@
 :root[data-frontend="v3"] .m3-bento {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 12px;
+  gap: clamp(8px, 1.2vw, 16px);
 }
 :root[data-frontend="v3"] .m3-card {
   position: relative;
-  padding: 24px;
+  padding: clamp(16px, 2vw, 24px);
   border-radius: var(--m3-radius);
   border: 1px solid var(--m3-line);
   background: #18202e;
@@ -692,20 +692,11 @@
     grid-template-columns: 1fr;
     gap: 24px;
   }
-  :root[data-frontend="v3"] .m3-stats {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
 }
 
 @media (max-width: 640px) {
   :root[data-frontend="v3"] .m3-header {
     padding: 12px 12px 0;
-  }
-  :root[data-frontend="v3"] .m3-home {
-    padding: 0 16px 64px;
-  }
-  :root[data-frontend="v3"] .m3-hero {
-    padding: 64px 0 48px;
   }
   :root[data-frontend="v3"] .m3-bento {
     grid-template-columns: 1fr;
@@ -721,5 +712,22 @@
   }
   :root[data-frontend="v3"] .m3-mobile {
     grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 480px) {
+  :root[data-frontend="v3"] .m3-hero-actions {
+    width: 100%;
+    flex-direction: column;
+  }
+  :root[data-frontend="v3"] .m3-hero-actions .m3-btn {
+    width: 100%;
+    justify-content: center;
+  }
+}
+
+@media (max-width: 380px) {
+  :root[data-frontend="v3"] .m3-brand-text small {
+    display: none;
   }
 }

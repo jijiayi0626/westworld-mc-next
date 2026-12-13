@@ -10,6 +10,7 @@ interface GameServer {
   version: string;
   players_online: number;
   max_players: number;
+  players?: string[];
   last_check: string | null;
 }
 
@@ -126,6 +127,21 @@ const online = computed(() => server.value?.status === "online");
         <dt class="text-slate-500">版本</dt>
         <dd class="text-slate-700">{{ server.version }}</dd>
       </div>
+      <div v-if="server.players && server.players.length" class="flex flex-col gap-1">
+        <dt class="text-slate-500">在线玩家</dt>
+        <dd class="flex flex-wrap gap-1">
+          <span
+            v-for="name in server.players"
+            :key="name"
+            class="rounded-md bg-slate-100 px-2 py-0.5 text-[0.78rem] text-slate-600"
+          >
+            {{ name }}
+          </span>
+        </dd>
+      </div>
+      <p v-else-if="online" class="text-[0.75rem] leading-relaxed text-slate-400">
+        服务器未开放 query 查询，暂时只能显示在线人数。
+      </p>
     </dl>
     <p v-else class="text-[0.85rem] text-slate-400">加载中...</p>
   </div>
@@ -136,7 +152,7 @@ const online = computed(() => server.value?.status === "online");
       'server-status-badge inline-flex items-center gap-2 text-[0.78rem] font-semibold text-white/90 bg-white/5 border border-white/10 rounded-lg px-2 py-1',
       props.className,
     ]"
-    :title="server ? `${server.server_name} ${server.host}:${server.port}` : '服务器状态'"
+    :title="server ? `${server.server_name} ${server.host}:${server.port}${server.players?.length ? ` · 在线：${server.players.join('、')}` : ''}` : '服务器状态'"
   >
     <span
       :class="[

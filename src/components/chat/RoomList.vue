@@ -4,11 +4,17 @@ import { RouterLink } from "vue-router";
 import type { RoomSummary } from "@/components/community/shared";
 import ChatAvatar from "./ChatAvatar.vue";
 
-const props = defineProps<{
-  rooms: RoomSummary[] | null;
-  activeId: number;
-  loading?: boolean;
-}>();
+const props = withDefaults(
+  defineProps<{
+    rooms: RoomSummary[] | null;
+    activeId: number;
+    loading?: boolean;
+    title?: string;
+    showHead?: boolean;
+    actionHref?: string | null;
+  }>(),
+  { loading: false, title: "聊天", showHead: true, actionHref: "/forum?view=friends" },
+);
 
 const emit = defineEmits<{ (e: "select", room: RoomSummary): void }>();
 
@@ -73,10 +79,10 @@ function kindLabel(room: RoomSummary): string {
 
 <template>
   <div class="rl">
-    <div class="rl__head">
-      <h2 class="rl__title">聊天</h2>
+    <div v-if="showHead" class="rl__head">
+      <h2 class="rl__title">{{ title }}</h2>
       <span class="rl__count">{{ ordered.length }}</span>
-      <RouterLink to="/forum?view=friends" class="rl__action" aria-label="添加好友或发起新会话" title="添加好友">
+      <RouterLink v-if="actionHref" :to="actionHref" class="rl__action" aria-label="添加好友或发起新会话" title="添加好友">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
           <circle cx="10" cy="8" r="3.2" />
           <path d="M4 19a6 6 0 0 1 12 0" stroke-linecap="round" />
@@ -366,6 +372,22 @@ function kindLabel(room: RoomSummary): string {
 @keyframes rl-pulse {
   0%, 100% { opacity: 1; }
   50% { opacity: 0.55; }
+}
+
+@media (max-width: 480px) {
+  .rl__head {
+    height: 56px;
+    padding: 0 12px;
+  }
+  .rl__item {
+    padding: 8px 12px;
+  }
+  .rl__item::after {
+    left: 60px;
+  }
+  .rl__search {
+    margin: 8px;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

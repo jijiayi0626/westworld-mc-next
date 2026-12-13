@@ -13,6 +13,44 @@ interface ProbeResult {
   version: string;
   motd: string;
   source: string;
+  /** 在线玩家名单：只有探测源返回 sample / list 时才非空 */
+  players: string[];
+}
+
+/** 统一清洗探测源返回的玩家名单（字符串 "无" / 数组 / [{name}] 都兼容） */
+function parsePlayerNames(input: unknown): string[] {
+  if (Array.isArray(input)) {
+    return input
+      .map((v) =>
+        typeof v === "string" ? v : v && typeof v === "object" ? String((v as { name?: string }).name || "") : "",
+      )
+      .map((v) => v.trim())
+      .filter(Boolean)
+      .slice(0, 60);
+  }
+  if (typeof input === "string") {
+    const text = input.trim();
+    if (!text || text === "无" || text.toLowerCase() === "none") return [];
+    return text
+      .split(/[,，\s]+/)
+      .map((v) => v.trim())
+      .filter(Boolean)
+      .slice(0, 60);
+  }
+  return [];
+}
+
+/** 兼容旧库：补上 players_list 列（失败不阻断巡检） */
+async function ensureMonitorColumns(db: D1Database): Promise<void> {
+  try {
+    const info = await db.prepare("PRAGMA table_info(game_servers)").all<{ name: string }>();
+    const names = new Set((info.results ?? []).map((r) => String(r.name)));
+    if (!names.has("players_list")) {
+      await db.prepare("ALTER TABLE game_servers ADD COLUMN players_list TEXT DEFAULT '[]'").run();
+    }
+  } catch {
+    /* 迁移失败时仅显示人数 */
+  }
 }
 
 /**
@@ -38,7 +76,7 @@ async function probeServer(
         pureMotd?: string;
         motd?: { text?: string };
         version?: string;
-        players?: { online?: number; max?: number };
+        players?: { online?: number; max?: number; list?: unknown; sample?: unknown };
       };
       if (data && typeof data.status === "string") {
         const online = data.status !== "offline";
@@ -49,6 +87,7 @@ async function probeServer(
           version: online ? String(data.version ?? "").slice(0, 50) : "",
           motd: online ? String(data.pureMotd ?? data.motd?.text ?? "").slice(0, 300) : "",
           source: "minebbs",
+          players: online ? parsePlayerNames(data.players?.list ?? data.players?.sample) : [],
         };
       }
     }
@@ -62,11 +101,13 @@ async function probeServer(
     if (!resp.ok) return null;
     const data = (await resp.json()) as {
       online?: boolean;
-      players?: { online?: number; max?: number };
+      players?: { online?: number; max?: number; list?: unknown };
       version?: string;
       motd?: { clean?: string[] };
     };
-    if (!data.online) return { status: "offline", players_online: 0, max_players: 0, version: "", motd: "", source: "mcsrvstat" };
+    if (!data.online) {
+      return { status: "offline", players_online: 0, max_players: 0, version: "", motd: "", source: "mcsrvstat", players: [] };
+    }
     return {
       status: "online",
       players_online: data.players?.online ?? 0,
@@ -74,6 +115,7 @@ async function probeServer(
       version: (data.version ?? "").slice(0, 50),
       motd: (data.motd?.clean ?? []).join(" ").slice(0, 300),
       source: "mcsrvstat",
+      players: parsePlayerNames(data.players?.list),
     };
   } catch {
     return null;
@@ -82,6 +124,7 @@ async function probeServer(
 
 /** 巡检所有服务器（写回 game_servers）。供管理端「立即巡检」与定时任务（scheduled）复用 */
 export async function checkAllServers(db: D1Database): Promise<number> {
+  await ensureMonitorColumns(db);
   const { results } = await db
     .prepare("SELECT id, server_name, host, port FROM game_servers ORDER BY id ASC")
     .all();
@@ -94,13 +137,14 @@ export async function checkAllServers(db: D1Database): Promise<number> {
     const maxPlayers = probed?.max_players ?? 0;
     const version = probed?.version ?? "";
     const motd = probed?.motd ?? "";
+    const playersList = JSON.stringify(probed?.players ?? []);
     await db
       .prepare(
         `UPDATE game_servers
-         SET status = ?, players_online = ?, max_players = ?, version = ?, motd = ?, last_check = datetime('now')
+         SET status = ?, players_online = ?, max_players = ?, version = ?, motd = ?, players_list = ?, last_check = datetime('now')
          WHERE id = ?`,
       )
-      .bind(status, playersOnline, maxPlayers, version, motd, s.id)
+      .bind(status, playersOnline, maxPlayers, version, motd, playersList, s.id)
       .run();
   }
   return servers.length;
@@ -110,15 +154,28 @@ export async function checkAllServers(db: D1Database): Promise<number> {
 // 若 last_check 超过 2 分钟则同步重新探测一次，保证 Hero/导航显示真实在线人数；
 // 探测失败时回退库内旧值。
 app.get("/status", async (c) => {
+  await ensureMonitorColumns(c.env.DB);
   const { results } = await c.env.DB.prepare(
-    "SELECT id, server_name, host, port, game, version, status, players_online, max_players, motd, last_check FROM game_servers ORDER BY id ASC",
+    "SELECT id, server_name, host, port, game, version, status, players_online, max_players, motd, players_list, last_check FROM game_servers ORDER BY id ASC",
   ).all();
   const servers = results as {
     id: number;
     host: string;
     port: number;
+    players_list: string | null;
     last_check: string | null;
   }[];
+
+  const withPlayers = (rows: Record<string, unknown>[]) =>
+    rows.map((row) => {
+      let players: string[] = [];
+      try {
+        players = parsePlayerNames(JSON.parse(String(row.players_list || "[]")));
+      } catch {
+        players = [];
+      }
+      return { ...row, players };
+    });
 
   const now = Date.now();
   const stale = (row: { last_check: string | null }) => {
@@ -140,20 +197,28 @@ app.get("/status", async (c) => {
       }
       await c.env.DB.prepare(
         `UPDATE game_servers
-         SET status = ?, players_online = ?, max_players = ?, version = ?, motd = ?, last_check = datetime('now')
+         SET status = ?, players_online = ?, max_players = ?, version = ?, motd = ?, players_list = ?, last_check = datetime('now')
          WHERE id = ?`,
       )
-        .bind(probed.status, probed.players_online, probed.max_players, probed.version, probed.motd, s.id)
+        .bind(
+          probed.status,
+          probed.players_online,
+          probed.max_players,
+          probed.version,
+          probed.motd,
+          JSON.stringify(probed.players),
+          s.id,
+        )
         .run();
     }
     // 重新读取最新
     const { results: fresh } = await c.env.DB.prepare(
-      "SELECT id, server_name, host, port, game, version, status, players_online, max_players, motd, last_check FROM game_servers ORDER BY id ASC",
+      "SELECT id, server_name, host, port, game, version, status, players_online, max_players, motd, players_list, last_check FROM game_servers ORDER BY id ASC",
     ).all();
-    return ok(fresh);
+    return ok(withPlayers(fresh as Record<string, unknown>[]));
   }
 
-  return ok(results);
+  return ok(withPlayers(results as Record<string, unknown>[]));
 });
 
 /** MOTD 查询源（可用 site_settings 键 motd_api_base 覆盖，默认 MineBBS 公开接口） */

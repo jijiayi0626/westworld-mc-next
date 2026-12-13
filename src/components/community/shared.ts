@@ -1,6 +1,6 @@
 import { defineComponent, h, ref, watch, type PropType } from "vue";
 
-export type CommunityView = "feed" | "community" | "dms" | "groups" | "friends" | "notifications";
+export type CommunityView = "feed" | "messages" | "notifications";
 
 export type PresenceStatus = "online" | "away" | "busy" | "invisible";
 

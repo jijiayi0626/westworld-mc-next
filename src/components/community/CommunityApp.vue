@@ -8,8 +8,8 @@ import CommunityModal from "@/components/community/CommunityModal.vue";
 import FeedView from "./FeedView.vue";
 import NotificationsView from "./NotificationsView.vue";
 import ProfileView from "./ProfileView.vue";
-import RoomChat from "./RoomChat.vue";
-import RoomsView from "./RoomsView.vue";
+import MessagesView from "./MessagesView.vue";
+import SiteMark from "./SiteMark.vue";
 import NavGlyph from "./NavGlyph.vue";
 import {
   Avatar,
@@ -28,11 +28,8 @@ import {
 
 const NAV: { key: CommunityView; label: string; desc: string }[] = [
   { key: "feed", label: "社区动态", desc: "发帖 · 讨论" },
+  { key: "messages", label: "消息", desc: "社区群 · 群聊 · 私信" },
   { key: "notifications", label: "通知", desc: "回复 · 点赞" },
-  { key: "community", label: "社区群", desc: "全员频道" },
-  { key: "dms", label: "私信", desc: "好友一对聊" },
-  { key: "groups", label: "群聊", desc: "自建群组" },
-  { key: "friends", label: "好友", desc: "添加 · 备注" },
 ];
 
 const STATUS_OPTIONS: [PresenceStatus, string, string][] = [
@@ -52,7 +49,9 @@ const bgImage = computed(() => siteContent.community.bg_image || siteContent.her
 const bgStyle = computed(() => ({ backgroundImage: `url('${bgImage.value}')` }));
 
 const view = ref<CommunityView>("feed");
-const active = ref<{ view: "dms" | "groups"; id: number; name: string } | null>(null);
+const messagesTab = ref<"rooms" | "friends">("rooms");
+const initialRoomId = ref(0);
+const chatOpen = ref(false);
 const limits = ref<CommunityLimits | null>(null);
 const unread = ref({ community: 0, dm: 0, group: 0, total: 0 });
 const notifUnread = ref(0);
@@ -119,12 +118,12 @@ async function saveStatus() {
   }
 }
 
-const srv = ref<{ status: string; players_online: number; max_players: number } | null>(null);
+const srv = ref<{ status: string; players_online: number; max_players: number; players?: string[] } | null>(null);
 let srvTimer: number | undefined;
 
 onMounted(() => {
   const loadSrv = () => {
-    api<Array<{ status: string; players_online: number; max_players: number }>>("/monitor/status")
+    api<Array<{ status: string; players_online: number; max_players: number; players?: string[] }>>("/monitor/status")
       .then((list) => {
         srv.value = Array.isArray(list) && list.length ? list[0] : null;
       })
@@ -140,8 +139,24 @@ onMounted(() => {
     .catch(() => undefined);
 
   const sp = new URLSearchParams(window.location.search);
-  const v = sp.get("view");
-  if (v && NAV.some((n) => n.key === v)) view.value = v as CommunityView;
+  const v = sp.get("view") || "";
+  if (v === "friends") {
+    view.value = "messages";
+    messagesTab.value = "friends";
+  } else if (v === "community" || v === "dms" || v === "groups") {
+    view.value = "messages";
+  } else if (NAV.some((n) => n.key === v)) {
+    view.value = v as CommunityView;
+  }
+  const room = Number(sp.get("room")) || 0;
+  if (room > 0) {
+    initialRoomId.value = room;
+    view.value = "messages";
+  }
+  if (sp.get("tab") === "friends") {
+    view.value = "messages";
+    messagesTab.value = "friends";
+  }
   const uid = Number(sp.get("user")) || 0;
   if (uid > 0) profileId.value = uid;
 });
@@ -170,7 +185,7 @@ async function loadUnread() {
 }
 
 watch(
-  [user, view, active],
+  [user, view, chatOpen],
   (_v, _o, onCleanup) => {
     void loadUnread();
     if (!user.value) return;
@@ -247,12 +262,15 @@ function onAvatarChange(e: Event) {
 
 function switchView(v: CommunityView) {
   view.value = v;
-  active.value = null;
+  chatOpen.value = false;
   profileId.value = null;
+  if (v !== "messages") messagesTab.value = "rooms";
   try {
     const url = new URL(window.location.href);
     url.searchParams.set("view", v);
     url.searchParams.delete("user");
+    url.searchParams.delete("room");
+    url.searchParams.delete("tab");
     window.history.replaceState(null, "", url.toString());
   } catch {
     /* 忽略历史记录写入失败 */
@@ -261,7 +279,6 @@ function switchView(v: CommunityView) {
 
 function openProfile(id: number) {
   profileId.value = id;
-  active.value = null;
   try {
     const url = new URL(window.location.href);
     url.searchParams.set("user", String(id));
@@ -285,7 +302,7 @@ function closeProfile() {
 function openPost(id: number) {
   profileId.value = null;
   view.value = "feed";
-  active.value = null;
+  chatOpen.value = false;
   try {
     const url = new URL(window.location.href);
     url.searchParams.set("view", "feed");
@@ -297,21 +314,10 @@ function openPost(id: number) {
   }
 }
 
-function openRoom(id: number, name: string) {
-  if (view.value === "dms" || view.value === "groups") active.value = { view: view.value, id, name };
-}
-
 function badgeOf(key: CommunityView) {
   if (key === "notifications") return notifUnread.value;
-  if (key === "community") return unread.value.community;
-  if (key === "dms") return unread.value.dm;
-  if (key === "groups") return unread.value.group;
+  if (key === "messages") return unread.value.total;
   return 0;
-}
-
-function closeActiveRoom() {
-  active.value = null;
-  void loadUnread();
 }
 </script>
 
@@ -326,11 +332,9 @@ function closeActiveRoom() {
     <div class="pointer-events-none fixed inset-0 bg-[#0b1220]/75" aria-hidden="true" />
 
     <header class="sticky top-0 z-40 border-b border-white/10 bg-[#0b1220]/95">
-      <div class="relative mx-auto flex h-16 w-full max-w-[1320px] items-center gap-3 px-4 md:px-6">
+      <div class="relative mx-auto flex h-16 w-full max-w-[1320px] items-center gap-3 px-[clamp(12px,3vw,24px)]">
         <RouterLink to="/" class="flex items-center gap-2">
-          <div class="grid h-9 w-9 place-items-center rounded-xl bg-gradient-to-br from-emerald-400 to-emerald-600 text-sm font-black text-[#04120c]">
-            西
-          </div>
+          <SiteMark :size="36" />
           <div class="leading-tight">
             <p class="text-[15px] font-extrabold tracking-tight text-white">西域社区</p>
             <p class="hidden text-[9px] tracking-[0.22em] text-emerald-300/60 sm:block">WESTWORLD COMMUNITY</p>
@@ -341,7 +345,7 @@ function closeActiveRoom() {
           <span
             v-if="srv"
             class="hidden items-center gap-1.5 rounded-lg border border-white/10 bg-white/[0.05] px-2 py-1 text-[10px] font-semibold tabular-nums text-white/60 min-[360px]:inline-flex"
-            :title="srv.status === 'online' ? '服务器在线人数' : '服务器当前离线'"
+            :title="srv.status === 'online' ? (srv.players?.length ? `在线：${srv.players.join('、')}` : '服务器在线人数（未开放 query 查询，暂无名单）') : '服务器当前离线'"
           >
             <span :class="`h-1.5 w-1.5 rounded-full ${srv.status === 'online' ? 'bg-emerald-400' : 'bg-white/30'}`" />
             <template v-if="srv.status === 'online'">
@@ -363,8 +367,8 @@ function closeActiveRoom() {
       </div>
     </header>
 
-    <div :class="`relative mx-auto flex w-full max-w-[1320px] gap-6 px-4 pt-6 md:px-6 lg:pb-6 ${active ? 'pb-6' : 'pb-24 md:pb-32'}`">
-      <aside class="hidden w-[230px] shrink-0 lg:block">
+    <div :class="`relative mx-auto flex w-full max-w-[1320px] gap-6 px-[clamp(12px,3vw,24px)] pt-6 lg:pb-6 ${chatOpen ? 'pb-6' : 'pb-24 md:pb-32'}`">
+      <aside class="hidden w-[clamp(200px,17vw,240px)] shrink-0 lg:block">
         <nav :class="`${CARD} flex flex-col gap-1 p-2`">
           <button
             v-for="item in NAV"
@@ -484,9 +488,7 @@ function closeActiveRoom() {
         />
 
         <div v-else-if="!user" :class="`${CARD} flex flex-col items-center justify-center gap-3 px-6 py-16 text-center`">
-          <div class="grid h-14 w-14 place-items-center rounded-2xl bg-gradient-to-br from-emerald-400 to-emerald-600 text-xl font-black text-[#04120c]">
-            西
-          </div>
+          <SiteMark :size="56" />
           <h2 class="text-lg font-extrabold text-white">加入西域社区</h2>
           <p class="max-w-sm text-xs leading-relaxed text-white/40">登录后即可发布动态、加入社区群、添加好友、创建群聊并互发私信。</p>
           <div class="mt-1 flex gap-2">
@@ -501,43 +503,19 @@ function closeActiveRoom() {
           @read="notifUnread = 0"
         />
 
-        <RoomChat
-          v-else-if="view === 'community'"
-          :room-id="1"
-          :me="user"
-          fallback-name="社区群"
-        />
-
-        <RoomsView
-          v-else-if="view === 'friends'"
-          mode="friends"
+        <MessagesView
+          v-else-if="view === 'messages'"
           :me="user"
           :limits="limits"
-          @open-room="openRoom"
-          @go-friends="switchView('dms')"
-        />
-
-        <RoomChat
-          v-else-if="active && active.view === view"
-          :room-id="active.id"
-          :me="user"
-          :fallback-name="active.name"
-          :on-back="closeActiveRoom"
-        />
-
-        <RoomsView
-          v-else
-          :mode="view"
-          :me="user"
-          :limits="limits"
-          @open-room="openRoom"
-          @go-friends="switchView('friends')"
+          :initial-tab="messagesTab"
+          :initial-room-id="initialRoomId"
+          @chat-open="chatOpen = $event"
         />
       </main>
     </div>
 
     <nav
-      v-if="!active"
+      v-if="!chatOpen"
       class="fixed inset-x-0 bottom-0 z-40 border-t border-white/10 bg-[#0b1220]/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:inset-x-4 md:bottom-4 md:rounded-2xl md:border md:pb-0 md:shadow-[0_16px_40px_rgba(0,0,0,0.45)] lg:hidden"
       aria-label="社区导航"
     >
