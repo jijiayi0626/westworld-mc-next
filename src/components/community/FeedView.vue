@@ -68,6 +68,7 @@ interface CheckinStatus {
 
 const board = ref("all");
 const page = ref(1);
+const sort = ref<"latest" | "hot">("latest");
 const keywordInput = ref("");
 const keyword = ref("");
 const items = ref<ForumPostItem[] | null>(null);

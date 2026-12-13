@@ -189,9 +189,28 @@ async function ensureForumSchema(db: D1Database): Promise<void> {
           created_at TEXT NOT NULL DEFAULT (datetime('now'))
         )`,
       ),
+      db.prepare(
+        `CREATE TABLE IF NOT EXISTS forum_bookmarks (
+          post_id INTEGER NOT NULL,
+          user_id INTEGER NOT NULL,
+          created_at TEXT NOT NULL DEFAULT (datetime('now')),
+          PRIMARY KEY(post_id, user_id)
+        )`,
+      ),
       db.prepare("CREATE INDEX IF NOT EXISTS idx_forum_notifications_user ON forum_notifications(user_id, read, id)"),
       db.prepare("CREATE INDEX IF NOT EXISTS idx_forum_reports_status ON forum_reports(status, id)"),
+      db.prepare("CREATE INDEX IF NOT EXISTS idx_forum_bookmarks_user ON forum_bookmarks(user_id, post_id)"),
     ]);
+
+    // 旧库补列：浏览数（帖子详情首次读取时累加）
+    const postInfo = await db.prepare("PRAGMA table_info(forum_posts)").all<{ name: string }>();
+    if (!(postInfo.results ?? []).some((r) => r.name === "views")) {
+      try {
+        await db.prepare("ALTER TABLE forum_posts ADD COLUMN views INTEGER NOT NULL DEFAULT 0").run();
+      } catch {
+        /* 并发补列时忽略 */
+      }
+    }
 
     // 旧库补列：IP 属地（只记录到省，不保存完整 IP）
     for (const table of ["forum_posts", "forum_replies"]) {
@@ -348,6 +367,7 @@ app.get("/posts", async (c) => {
   const board = ["all", ...BOARDS.map((b) => b.key)].includes(boardRaw) ? boardRaw : "all";
   const page = Math.max(1, Math.min(1000, Number(c.req.query("page")) || 1));
   const keyword = str(c.req.query("keyword"), 50).trim();
+  const sort = c.req.query("sort") === "hot" ? "hot" : "latest";
 
   const where: string[] = [];
   const binds: (string | number)[] = [];
@@ -361,16 +381,21 @@ app.get("/posts", async (c) => {
   }
   const whereSql = where.length ? `WHERE ${where.join(" AND ")}` : "";
 
+  const orderSql =
+    sort === "hot"
+      ? "ORDER BY (COALESCE(r.n, 0) * 2 + COALESCE(l.n, 0) * 3 + p.views) DESC, p.id DESC"
+      : "ORDER BY p.pinned DESC, p.id DESC";
+
   const { results } = await db
     .prepare(
       `SELECT p.id, p.board, p.title, substr(p.content, 1, 160) AS content, p.author_id, p.author_name,
-              p.ip_region, p.image_url, p.pinned, p.created_at, 0 AS views,
+              p.ip_region, p.image_url, p.pinned, p.created_at, p.views,
               COALESCE(r.n, 0) AS reply_count, COALESCE(l.n, 0) AS like_count
        FROM forum_posts p
        LEFT JOIN (SELECT post_id, COUNT(*) AS n FROM forum_replies GROUP BY post_id) r ON r.post_id = p.id
        LEFT JOIN (SELECT post_id, COUNT(*) AS n FROM forum_likes GROUP BY post_id) l ON l.post_id = p.id
        ${whereSql}
-       ORDER BY p.pinned DESC, p.id DESC
+       ${orderSql}
        LIMIT ? OFFSET ?`,
     )
     .bind(...binds, PAGE_SIZE, (page - 1) * PAGE_SIZE)
@@ -398,10 +423,13 @@ app.get("/posts/:id", async (c) => {
   const id = Number(c.req.param("id")) || 0;
   if (!id) return fail("帖子不存在", 404);
 
+  // 浏览数累加（失败不影响读取）
+  await db.prepare("UPDATE forum_posts SET views = views + 1 WHERE id = ?").bind(id).run().catch(() => undefined);
+
   const post = await db
     .prepare(
       `SELECT p.id, p.board, p.title, p.content, p.author_id, p.author_name, p.ip_region, p.image_url,
-              p.pinned, p.created_at, p.updated_at, 0 AS views,
+              p.pinned, p.created_at, p.updated_at, p.views,
               (SELECT COUNT(*) FROM forum_replies r WHERE r.post_id = p.id) AS reply_count,
               (SELECT COUNT(*) FROM forum_likes l WHERE l.post_id = p.id) AS like_count
        FROM forum_posts p WHERE p.id = ?`,
@@ -435,16 +463,25 @@ app.get("/posts/:id", async (c) => {
   }));
 
   let liked = false;
+  let bookmarked = false;
   const user = await optionalUser(c);
   if (user) {
-    const row = await db
-      .prepare("SELECT 1 AS x FROM forum_likes WHERE post_id = ? AND user_id = ?")
-      .bind(id, user.id)
-      .first<{ x: number }>();
-    liked = !!row;
+    const [likeRow, markRow] = await Promise.all([
+      db
+        .prepare("SELECT 1 AS x FROM forum_likes WHERE post_id = ? AND user_id = ?")
+        .bind(id, user.id)
+        .first<{ x: number }>(),
+      db
+        .prepare("SELECT 1 AS x FROM forum_bookmarks WHERE post_id = ? AND user_id = ?")
+        .bind(id, user.id)
+        .first<{ x: number }>()
+        .catch(() => null),
+    ]);
+    liked = !!likeRow;
+    bookmarked = !!markRow;
   }
 
-  return ok({ post: postWithAvatar, replies: repliesWithAvatar, liked });
+  return ok({ post: postWithAvatar, replies: repliesWithAvatar, liked, bookmarked });
 });
 
 // 发帖（登录用户：不允许发公告）
@@ -645,6 +682,151 @@ app.post("/posts/:id/like", requireAuth, async (c) => {
     .first<{ n: number }>();
 
   return ok({ liked, count: countRow?.n ?? 0 });
+});
+
+// 编辑帖子（作者本人或管理员）：只允许改标题、正文与配图
+app.put("/posts/:id", requireAuth, async (c) => {
+  const db = fdb(c);
+  await ensureForumSchema(db);
+  const user = c.get("user")!;
+  const postId = Number(c.req.param("id")) || 0;
+
+  const post = await db
+    .prepare("SELECT id, author_id FROM forum_posts WHERE id = ?")
+    .bind(postId)
+    .first<{ id: number; author_id: number | null }>();
+  if (!post) return fail("帖子不存在", 404);
+  if (post.author_id !== user.id && user.role !== "admin") return fail("无权限编辑该帖子", 403);
+
+  const body = await c.req.json().catch(() => ({}));
+  const title = str(body.title, 120).trim();
+  const content = str(body.content, 10000).trim();
+  const imageUrl = normImage(body.image_url);
+  if (title.length < 5 || title.length > 120) return fail("标题需为 5-120 个字符");
+  if ((content.length < 5 && !imageUrl) || content.length > 10000)
+    return fail("内容需为 5-10000 个字符，或至少保留一张图片");
+
+  await db
+    .prepare("UPDATE forum_posts SET title = ?, content = ?, image_url = ?, updated_at = datetime('now') WHERE id = ?")
+    .bind(title, content, imageUrl, postId)
+    .run();
+  await logUserAction(c.env.DB, user.id, "forum_post_edit", `#${postId} ${title.slice(0, 50)}`);
+  return ok({ id: postId, title, content, image_url: imageUrl });
+});
+
+// 收藏 / 取消收藏（登录）
+app.post("/posts/:id/bookmark", requireAuth, async (c) => {
+  const db = fdb(c);
+  await ensureForumSchema(db);
+  const user = c.get("user")!;
+  const postId = Number(c.req.param("id")) || 0;
+
+  const post = await db
+    .prepare("SELECT id FROM forum_posts WHERE id = ?")
+    .bind(postId)
+    .first<{ id: number }>();
+  if (!post) return fail("帖子不存在", 404);
+
+  const exists = await db
+    .prepare("SELECT 1 AS x FROM forum_bookmarks WHERE post_id = ? AND user_id = ?")
+    .bind(postId, user.id)
+    .first<{ x: number }>();
+
+  let bookmarked: boolean;
+  if (exists) {
+    await db
+      .prepare("DELETE FROM forum_bookmarks WHERE post_id = ? AND user_id = ?")
+      .bind(postId, user.id)
+      .run();
+    bookmarked = false;
+  } else {
+    await db
+      .prepare("INSERT OR IGNORE INTO forum_bookmarks (post_id, user_id) VALUES (?, ?)")
+      .bind(postId, user.id)
+      .run();
+    bookmarked = true;
+  }
+  return ok({ bookmarked });
+});
+
+// 我的收藏（登录）：按收藏时间倒序
+app.get("/bookmarks", requireAuth, async (c) => {
+  const db = fdb(c);
+  await ensureForumSchema(db);
+  const user = c.get("user")!;
+
+  const { results } = await db
+    .prepare(
+      `SELECT p.id, p.board, p.title, substr(p.content, 1, 160) AS content, p.author_id, p.author_name,
+              p.ip_region, p.image_url, p.pinned, p.created_at, p.views,
+              COALESCE(r.n, 0) AS reply_count, COALESCE(l.n, 0) AS like_count, b.created_at AS bookmarked_at
+       FROM forum_bookmarks b
+       JOIN forum_posts p ON p.id = b.post_id
+       LEFT JOIN (SELECT post_id, COUNT(*) AS n FROM forum_replies GROUP BY post_id) r ON r.post_id = p.id
+       LEFT JOIN (SELECT post_id, COUNT(*) AS n FROM forum_likes GROUP BY post_id) l ON l.post_id = p.id
+       WHERE b.user_id = ?
+       ORDER BY b.created_at DESC, b.post_id DESC
+       LIMIT 100`,
+    )
+    .bind(user.id)
+    .all<Record<string, unknown>>();
+
+  const avatars = await avatarMap(c.env.DB, (results ?? []).map((r) => Number(r.author_id) || 0));
+  return ok(
+    (results ?? []).map((r) => ({ ...r, author_avatar: avatars.get(Number(r.author_id) || 0) || "" })),
+  );
+});
+
+// 公告 RSS：便于外部阅读器/群机器人订阅
+app.get("/feed.xml", async (c) => {
+  const db = fdb(c);
+  await ensureForumSchema(db);
+  const site = c.env.SITE_URL ? String(c.env.SITE_URL).replace(/\/$/, "") : "https://westworld.inumc.dpdns.org";
+  const { results } = await db
+    .prepare(
+      `SELECT id, title, content, author_name, created_at FROM forum_posts
+       WHERE board = 'announcement' ORDER BY pinned DESC, id DESC LIMIT 30`,
+    )
+    .all<{ id: number; title: string; content: string; author_name: string; created_at: string }>();
+
+  const esc = (s: string) =>
+    String(s || "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&apos;");
+  const items = (results ?? [])
+    .map((r) => {
+      const pub = new Date(`${String(r.created_at).replace(" ", "T")}Z`).toUTCString();
+      const link = `${site}/forum?post=${r.id}`;
+      return `    <item>
+      <title>${esc(r.title || "公告")}</title>
+      <link>${esc(link)}</link>
+      <guid isPermaLink="true">${esc(link)}</guid>
+      <author>${esc(r.author_name || "官方")}</author>
+      <pubDate>${pub}</pubDate>
+      <description>${esc(String(r.content || "").slice(0, 300))}</description>
+    </item>`;
+    })
+    .join("\n");
+
+  const xml = `<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0">
+  <channel>
+    <title>Westworld 西域之光 · 官方公告</title>
+    <link>${esc(`${site}/forum`)}</link>
+    <description>西域之光服务器官方公告</description>
+    <language>zh-CN</language>
+    <lastBuildDate>${new Date().toUTCString()}</lastBuildDate>
+${items}
+  </channel>
+</rss>`;
+
+  return c.body(xml, 200, {
+    "Content-Type": "application/rss+xml; charset=utf-8",
+    "Cache-Control": "public, max-age=300",
+  });
 });
 
 // 删除帖子（作者本人或管理员）

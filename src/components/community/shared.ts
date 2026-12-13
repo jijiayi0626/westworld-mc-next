@@ -118,6 +118,7 @@ export interface ForumPostItem {
 
 export interface ForumPostDetail extends ForumPostItem {
   updated_at: string;
+  bookmarked?: boolean;
 }
 
 export interface ForumReply {

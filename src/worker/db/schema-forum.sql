@@ -10,6 +10,7 @@ CREATE TABLE IF NOT EXISTS forum_posts (
   ip_region TEXT DEFAULT '',                    -- IP 属地（仅省 / 州一级）
   image_url TEXT DEFAULT '',                    -- 帖子配图（/static/uploads/library/...）
   pinned INTEGER NOT NULL DEFAULT 0,            -- 0/1 置顶
+  views INTEGER NOT NULL DEFAULT 0,             -- 浏览数（详情读取时累加）
   created_at TEXT NOT NULL DEFAULT (datetime('now')),
   updated_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
@@ -77,6 +78,15 @@ CREATE TABLE IF NOT EXISTS forum_likes (
   user_id INTEGER NOT NULL,
   PRIMARY KEY(post_id, user_id)
 );
+
+-- 帖子收藏（我的收藏）
+CREATE TABLE IF NOT EXISTS forum_bookmarks (
+  post_id INTEGER NOT NULL,
+  user_id INTEGER NOT NULL,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  PRIMARY KEY(post_id, user_id)
+);
+CREATE INDEX IF NOT EXISTS idx_forum_bookmarks_user ON forum_bookmarks(user_id, post_id);
 
 -- 会话：社区群（固定 id=1）/ 群聊 / 私信
 CREATE TABLE IF NOT EXISTS chat_rooms (
