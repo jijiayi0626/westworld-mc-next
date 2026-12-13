@@ -6,15 +6,30 @@ withDefaults(defineProps<{ size?: number; label?: string }>(), { size: 36, label
 const src = ref("/png/favicon-rounded.png");
 const failed = ref(false);
 
-onMounted(async () => {
-  try {
-    const res = await fetch("/api/content/favicon");
-    const body = (await res.json()) as { code: number; data?: { url?: string } };
-    const url = body.code === 0 ? String(body.data?.url || "") : "";
-    if (url) src.value = url;
-  } catch {
-    /* 接口失败时使用默认图标 */
+// 多个 SiteMark 实例共用一次请求，避免页头、登录卡、页脚重复打接口
+let cached: string | null = null;
+let pending: Promise<string> | null = null;
+
+function loadFavicon(): Promise<string> {
+  if (cached) return Promise.resolve(cached);
+  if (!pending) {
+    pending = fetch("/api/content/favicon")
+      .then((res) => res.json() as Promise<{ code: number; data?: { url?: string } }>)
+      .then((body) => {
+        cached = body.code === 0 ? String(body.data?.url || "") : "";
+        return cached;
+      })
+      .catch(() => "")
+      .finally(() => {
+        pending = null;
+      });
   }
+  return pending;
+}
+
+onMounted(async () => {
+  const url = await loadFavicon();
+  if (url) src.value = url;
 });
 </script>
 

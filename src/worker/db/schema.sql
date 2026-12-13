@@ -250,6 +250,17 @@ INSERT INTO game_servers (id, server_name, host, port, game, status)
   SELECT 1, '西域之光主服', 'sdcmc.chipzz.top', 23400, 'minecraft', 'online'
   WHERE NOT EXISTS (SELECT 1 FROM game_servers WHERE id = 1);
 
+-- ---------- 监控：在线人数采样（趋势图用，保留 14 天） ----------
+CREATE TABLE IF NOT EXISTS server_samples (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  server_id INTEGER NOT NULL,
+  players INTEGER NOT NULL DEFAULT 0,
+  max_players INTEGER NOT NULL DEFAULT 0,
+  status TEXT NOT NULL DEFAULT 'offline',
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS idx_server_samples_server_time ON server_samples(server_id, created_at);
+
 -- ---------- 安全：IP 黑名单 + 操作日志 ----------
 CREATE TABLE IF NOT EXISTS ip_blacklist (
   id INTEGER PRIMARY KEY AUTOINCREMENT,

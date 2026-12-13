@@ -161,7 +161,16 @@ onMounted(() => {
   if (uid > 0) profileId.value = uid;
 });
 
-onBeforeUnmount(() => window.clearInterval(srvTimer));
+onBeforeUnmount(() => {
+  window.clearInterval(srvTimer);
+  document.title = "西域社区";
+});
+
+// 顶栏标题显示未读数，切到其他页面时由路由恢复
+watch([unread, notifUnread], () => {
+  const n = unread.value.total + notifUnread.value;
+  document.title = n > 0 ? `(${n}) 西域社区` : "西域社区";
+});
 
 async function loadUnread() {
   if (!user.value) {

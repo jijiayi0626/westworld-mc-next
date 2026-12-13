@@ -201,6 +201,13 @@ function openManage() {
   syncUrl();
 }
 
+function closeManage() {
+  manageOpen.value = false;
+  mobilePane.value = "list";
+  void loadContacts();
+  void loadRooms();
+}
+
 watch(
   () => [active.value, manageOpen.value, isNarrow.value] as const,
   ([room, manage, narrow]) => {
@@ -377,7 +384,7 @@ watch(
       />
 
       <div v-else-if="manageOpen" class="msgs__manage">
-        <button type="button" class="msgs__back" @click="manageOpen = false; mobilePane = 'list'">
+        <button type="button" class="msgs__back" @click="closeManage()">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
             <path d="m15 18-6-6 6-6" stroke-linecap="round" stroke-linejoin="round" />
           </svg>

@@ -47,6 +47,14 @@ const content = useSiteContent();
             </li>
             <li class="mb-3">
               <RouterLink
+                to="/status"
+                class="text-slate-400 transition-all duration-300 hover:text-accent-emerald hover:pl-1.5"
+              >
+                服务器状态
+              </RouterLink>
+            </li>
+            <li class="mb-3">
+              <RouterLink
                 to="/specs"
                 class="text-slate-400 transition-all duration-300 hover:text-accent-emerald hover:pl-1.5"
               >

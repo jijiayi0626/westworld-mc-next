@@ -10,12 +10,13 @@ import ServerStatus from "@/components/ServerStatus.vue";
 const mainItems = [
   { label: "首页", href: "/" },
   { label: "社区", href: "/forum" },
+  { label: "状态", href: "/status" },
   { label: "配置", href: "/specs" },
   { label: "下载", href: "/help#launchers" },
-  { label: "相册", href: "/gallery" },
 ];
 
 const moreItems = [
+  { label: "相册", href: "/gallery" },
   { label: "特色", href: "/features" },
   { label: "团队", href: "/team" },
   { label: "规则", href: "/rules" },
@@ -85,6 +86,10 @@ async function onLogout() {
   await auth.logout();
   router.push("/");
 }
+
+function openSearch() {
+  window.dispatchEvent(new Event("open-command-palette"));
+}
 </script>
 
 <template>
@@ -117,6 +122,19 @@ async function onLogout() {
       </RouterLink>
 
       <div class="flex items-center gap-3 sm:gap-4">
+        <button
+          type="button"
+          class="inline-flex h-8 w-8 items-center justify-center rounded-lg text-white/60 transition-colors hover:bg-white/10 hover:text-white cursor-pointer"
+          aria-label="搜索"
+          title="搜索（Ctrl K）"
+          @click="openSearch"
+        >
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+            <circle cx="11" cy="11" r="6" />
+            <path d="m20 20-4.2-4.2" stroke-linecap="round" />
+          </svg>
+        </button>
+
         <!-- 桌面端服务器状态 -->
         <ServerStatus class="hidden lg:inline-flex" />
 

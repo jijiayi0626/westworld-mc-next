@@ -105,6 +105,87 @@ const reportDetail = ref("");
 const reporting = ref(false);
 const reportDone = ref(false);
 
+// 发帖草稿：本地自动保存，刷新或误关弹窗后还能接着写
+const DRAFT_KEY = "ww:forum:draft";
+const savedDraft = ref<{ board: string; title: string; content: string; image: string; at: number } | null>(null);
+const draftSavedAt = ref(0);
+let draftTimer: number | undefined;
+
+function readDraft() {
+  try {
+    const raw = localStorage.getItem(DRAFT_KEY);
+    if (!raw) return null;
+    const data = JSON.parse(raw) as { board?: string; title?: string; content?: string; image?: string; at?: number };
+    const title = String(data.title || "");
+    const content = String(data.content || "");
+    if (!title && !content) return null;
+    return {
+      board: String(data.board || "general"),
+      title,
+      content,
+      image: String(data.image || ""),
+      at: Number(data.at) || 0,
+    };
+  } catch {
+    return null;
+  }
+}
+
+function restoreDraft() {
+  if (!savedDraft.value) return;
+  newBoard.value = savedDraft.value.board;
+  newTitle.value = savedDraft.value.title;
+  newContent.value = savedDraft.value.content;
+  newImage.value = savedDraft.value.image;
+  savedDraft.value = null;
+  composing.value = true;
+}
+
+function discardDraft() {
+  savedDraft.value = null;
+  try {
+    localStorage.removeItem(DRAFT_KEY);
+  } catch {
+    /* 隐私模式忽略 */
+  }
+}
+
+watch(
+  [newBoard, newTitle, newContent, newImage],
+  () => {
+    if (draftTimer) window.clearTimeout(draftTimer);
+    draftTimer = window.setTimeout(() => {
+      const title = newTitle.value.trim();
+      const content = newContent.value.trim();
+      if (!title && !content && !newImage.value) {
+        try {
+          localStorage.removeItem(DRAFT_KEY);
+        } catch {
+          /* 忽略 */
+        }
+        draftSavedAt.value = 0;
+        return;
+      }
+      try {
+        localStorage.setItem(
+          DRAFT_KEY,
+          JSON.stringify({
+            board: newBoard.value,
+            title: newTitle.value,
+            content: newContent.value,
+            image: newImage.value,
+            at: Date.now(),
+          }),
+        );
+        draftSavedAt.value = Date.now();
+      } catch {
+        /* 配额或隐私模式忽略 */
+      }
+    }, 400);
+  },
+  { deep: false },
+);
+
 async function loadPosts() {
   error.value = "";
   try {
@@ -125,6 +206,8 @@ let serverAlive = true;
 let serverTimer: number | undefined;
 
 onMounted(() => {
+  savedDraft.value = readDraft();
+
   api<Announcement[]>("/forum/announcements")
     .then((list) => {
       announcements.value = Array.isArray(list) ? list.slice(0, 4) : [];
@@ -311,6 +394,12 @@ async function submitPost() {
     newTitle.value = "";
     newContent.value = "";
     newImage.value = "";
+    draftSavedAt.value = 0;
+    try {
+      localStorage.removeItem(DRAFT_KEY);
+    } catch {
+      /* 忽略 */
+    }
     board.value = newBoard.value;
     page.value = 1;
     keyword.value = "";
@@ -461,6 +550,10 @@ function openReportPost() {
 function openCompose() {
   if (!props.me) return emit("need-login");
   actionError.value = "";
+  if (savedDraft.value && !newTitle.value.trim() && !newContent.value.trim() && !newImage.value) {
+    restoreDraft();
+    return;
+  }
   composing.value = true;
 }
 
@@ -497,6 +590,21 @@ function onReplyImageChange(e: Event) {
           </svg>
           发布帖子
         </button>
+      </div>
+
+      <div v-if="savedDraft && !composing" :class="`${CARD} mb-4 flex flex-wrap items-center justify-between gap-3 px-4 py-3`">
+        <div class="min-w-0">
+          <p class="text-xs font-semibold text-white/80">有一份未发布的草稿</p>
+          <p class="mt-1 truncate text-[11px] text-white/35">
+            {{ savedDraft.title || savedDraft.content.slice(0, 40) }}
+            ·
+            {{ new Date(savedDraft.at || Date.now()).toLocaleString("zh-CN", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" }) }}
+          </p>
+        </div>
+        <div class="flex shrink-0 gap-2">
+          <button :class="BTN_GHOST" @click="discardDraft()">删除</button>
+          <button :class="BTN_PRIMARY" @click="restoreDraft()">继续编辑</button>
+        </div>
       </div>
 
       <div :class="`${CARD} mb-4 flex flex-wrap items-center gap-2 p-3`">
@@ -722,8 +830,11 @@ function onReplyImageChange(e: Event) {
           </div>
           <span class="text-[11px] text-white/25">支持 JPG / PNG / WebP，单张不超过 4MB</span>
         </div>
-        <div class="flex items-center justify-between">
-          <span class="text-[11px] text-white/30">{{ newContent.length }} / 10000</span>
+        <div class="flex items-center justify-between gap-3">
+          <span class="text-[11px] text-white/30">
+            {{ newContent.length }} / 10000
+            <span v-if="draftSavedAt" class="ml-2 text-emerald-300/60">草稿已自动保存</span>
+          </span>
           <div class="flex gap-2">
             <button :class="BTN_GHOST" @click="composing = false">取消</button>
             <button :class="BTN_PRIMARY" :disabled="submitting" @click="submitPost()">

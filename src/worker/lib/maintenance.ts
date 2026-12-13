@@ -50,6 +50,13 @@ export async function runMaintenance(env: AppEnv["Bindings"]) {
   if (results.some(isStale)) {
     await checkAllServers(env.DB);
   }
+
+  // 采样只保留 14 天，避免 server_samples 无限增长
+  try {
+    await env.DB.prepare("DELETE FROM server_samples WHERE created_at < datetime('now', '-14 days')").run();
+  } catch {
+    /* 采样表尚未创建时忽略 */
+  }
 }
 
 /** 请求驱动的惰性维护：到期才执行，未到期直接返回 */

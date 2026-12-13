@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from "vue";
+import { RouterLink } from "vue-router";
 
 interface GameServer {
   id: number;
@@ -144,6 +145,16 @@ const online = computed(() => server.value?.status === "online");
       </p>
     </dl>
     <p v-else class="text-[0.85rem] text-slate-400">加载中...</p>
+    <RouterLink
+      v-if="server"
+      to="/status"
+      class="mt-3 inline-flex items-center gap-1 text-[0.78rem] font-semibold text-emerald-600 transition-colors hover:text-emerald-500"
+    >
+      查看完整状态与趋势
+      <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+        <path d="m9 18 6-6-6-6" stroke-linecap="round" stroke-linejoin="round" />
+      </svg>
+    </RouterLink>
   </div>
 
   <span

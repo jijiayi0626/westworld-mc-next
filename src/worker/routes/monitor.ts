@@ -40,7 +40,7 @@ function parsePlayerNames(input: unknown): string[] {
   return [];
 }
 
-/** 兼容旧库：补上 players_list 列（失败不阻断巡检） */
+/** 兼容旧库：补上 players_list 列与采样表（失败不阻断巡检） */
 async function ensureMonitorColumns(db: D1Database): Promise<void> {
   try {
     const info = await db.prepare("PRAGMA table_info(game_servers)").all<{ name: string }>();
@@ -50,6 +50,52 @@ async function ensureMonitorColumns(db: D1Database): Promise<void> {
     }
   } catch {
     /* 迁移失败时仅显示人数 */
+  }
+  try {
+    await db
+      .prepare(
+        `CREATE TABLE IF NOT EXISTS server_samples (
+           id INTEGER PRIMARY KEY AUTOINCREMENT,
+           server_id INTEGER NOT NULL,
+           players INTEGER NOT NULL DEFAULT 0,
+           max_players INTEGER NOT NULL DEFAULT 0,
+           status TEXT NOT NULL DEFAULT 'offline',
+           created_at TEXT NOT NULL DEFAULT (datetime('now'))
+         )`,
+      )
+      .run();
+    await db
+      .prepare(
+        "CREATE INDEX IF NOT EXISTS idx_server_samples_server_time ON server_samples(server_id, created_at)",
+      )
+      .run();
+  } catch {
+    /* 采样表创建失败不影响状态展示 */
+  }
+}
+
+/** 写入在线人数采样：同一服务器 10 分钟内只记一条，避免公开接口把 D1 写爆 */
+async function recordSample(
+  db: D1Database,
+  serverId: number,
+  players: number,
+  maxPlayers: number,
+  status: string,
+): Promise<void> {
+  try {
+    await db
+      .prepare(
+        `INSERT INTO server_samples (server_id, players, max_players, status)
+         SELECT ?, ?, ?, ?
+         WHERE NOT EXISTS (
+           SELECT 1 FROM server_samples
+           WHERE server_id = ? AND created_at > datetime('now', '-10 minutes')
+         )`,
+      )
+      .bind(serverId, players, maxPlayers, status, serverId)
+      .run();
+  } catch {
+    /* 采样失败不影响状态返回 */
   }
 }
 
@@ -146,6 +192,7 @@ export async function checkAllServers(db: D1Database): Promise<number> {
       )
       .bind(status, playersOnline, maxPlayers, version, motd, playersList, s.id)
       .run();
+    await recordSample(db, s.id, playersOnline, maxPlayers, status);
   }
   return servers.length;
 }
@@ -215,10 +262,53 @@ app.get("/status", async (c) => {
     const { results: fresh } = await c.env.DB.prepare(
       "SELECT id, server_name, host, port, game, version, status, players_online, max_players, motd, players_list, last_check FROM game_servers ORDER BY id ASC",
     ).all();
-    return ok(withPlayers(fresh as Record<string, unknown>[]));
+    return ok(await withSamples(c.env.DB, withPlayers(fresh as Record<string, unknown>[])));
   }
 
-  return ok(withPlayers(results as Record<string, unknown>[]));
+  return ok(await withSamples(c.env.DB, withPlayers(results as Record<string, unknown>[])));
+});
+
+/** 返回前顺手记一条采样（10 分钟内去重），让趋势图在没有定时任务时也能积累数据 */
+async function withSamples(
+  db: D1Database,
+  rows: (Record<string, unknown> & { players?: string[] })[],
+): Promise<(Record<string, unknown> & { players?: string[] })[]> {
+  for (const row of rows) {
+    await recordSample(
+      db,
+      Number(row.id),
+      Number(row.players_online) || 0,
+      Number(row.max_players) || 0,
+      String(row.status || "offline"),
+    );
+  }
+  return rows;
+}
+
+/** 在线人数趋势：默认最近 24 小时，最多 168 小时 */
+app.get("/history", async (c) => {
+  await ensureMonitorColumns(c.env.DB);
+  const hoursRaw = Number(c.req.query("hours"));
+  const hours = Math.min(Math.max(Number.isFinite(hoursRaw) ? hoursRaw : 24, 1), 168);
+  const serverId = Number(c.req.query("server_id")) || 0;
+  const since = `-${hours} hours`;
+  try {
+    const stmt = serverId
+      ? c.env.DB.prepare(
+          `SELECT server_id, players, max_players, status, created_at FROM server_samples
+           WHERE created_at >= datetime('now', ?) AND server_id = ?
+           ORDER BY created_at ASC LIMIT 4000`,
+        ).bind(since, serverId)
+      : c.env.DB.prepare(
+          `SELECT server_id, players, max_players, status, created_at FROM server_samples
+           WHERE created_at >= datetime('now', ?)
+           ORDER BY created_at ASC LIMIT 4000`,
+        ).bind(since);
+    const { results } = await stmt.all();
+    return ok({ hours, samples: results });
+  } catch {
+    return ok({ hours, samples: [] });
+  }
 });
 
 /** MOTD 查询源（可用 site_settings 键 motd_api_base 覆盖，默认 MineBBS 公开接口） */

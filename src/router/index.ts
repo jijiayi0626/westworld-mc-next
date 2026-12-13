@@ -19,6 +19,7 @@ const router = createRouter({
         { path: "faq", component: () => import("@/views/public/FaqView.vue"), meta: { title: "常见问题", css: "public" } },
         { path: "features", component: () => import("@/views/public/FeaturesView.vue"), meta: { title: "玩法特色", css: "public" } },
         { path: "gallery", component: () => import("@/views/public/GalleryView.vue"), meta: { title: "服务器画廊", css: "public" } },
+        { path: "status", component: () => import("@/views/public/StatusView.vue"), meta: { title: "服务器状态", css: "public" } },
         { path: "help", component: () => import("@/views/public/HelpView.vue"), meta: { title: "新手指引", css: "public" } },
         { path: "rules", component: () => import("@/views/public/RulesView.vue"), meta: { title: "服务器规则", css: "public" } },
         { path: "specs", component: () => import("@/views/public/SpecsView.vue"), meta: { title: "服务器配置", css: "public" } },
