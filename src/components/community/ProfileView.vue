@@ -13,6 +13,7 @@ import {
   boardMeta,
   fmtTime,
   presenceLabel,
+  type ForumPostItem,
   type Presence,
 } from "./shared";
 
@@ -40,7 +41,9 @@ interface ProfileData {
 
 const data = ref<ProfileData | null>(null);
 const error = ref("");
-const tab = ref<"posts" | "replies">("posts");
+const tab = ref<"posts" | "replies" | "bookmarks">("posts");
+const bookmarks = ref<ForumPostItem[] | null>(null);
+const bookmarksLoading = ref(false);
 
 watch(
   () => props.userId,
@@ -64,6 +67,28 @@ watch(
 
 const isSelf = computed(() => props.me?.id === data.value?.user.id);
 
+watch(isSelf, (self) => {
+  if (!self) {
+    bookmarks.value = null;
+    if (tab.value === "bookmarks") tab.value = "posts";
+  }
+});
+
+watch(tab, (t) => {
+  if (t !== "bookmarks" || bookmarks.value !== null || bookmarksLoading.value) return;
+  bookmarksLoading.value = true;
+  api<ForumPostItem[]>("/forum/bookmarks")
+    .then((list) => {
+      bookmarks.value = Array.isArray(list) ? list : [];
+    })
+    .catch(() => {
+      bookmarks.value = [];
+    })
+    .finally(() => {
+      bookmarksLoading.value = false;
+    });
+});
+
 const stats = computed(() =>
   data.value
     ? [
@@ -74,14 +99,15 @@ const stats = computed(() =>
     : [],
 );
 
-const tabs = computed(() =>
-  data.value
-    ? [
-        { key: "posts" as const, label: `帖子 ${data.value.stats.posts}` },
-        { key: "replies" as const, label: `评论 ${data.value.stats.replies}` },
-      ]
-    : [],
-);
+const tabs = computed(() => {
+  if (!data.value) return [];
+  const list: { key: "posts" | "replies" | "bookmarks"; label: string }[] = [
+    { key: "posts", label: `帖子 ${data.value.stats.posts}` },
+    { key: "replies", label: `评论 ${data.value.stats.replies}` },
+  ];
+  if (isSelf.value) list.push({ key: "bookmarks", label: "收藏" });
+  return list;
+});
 </script>
 
 <template>
@@ -192,7 +218,7 @@ const tabs = computed(() =>
       </div>
     </template>
 
-    <template v-else>
+    <template v-else-if="tab === 'replies'">
       <EmptyState
         v-if="data.replies.length === 0"
         title="还没有评论"
@@ -209,6 +235,30 @@ const tabs = computed(() =>
             <span v-if="r.parent_id" class="text-emerald-300/70">楼中楼：</span>{{ r.content }}
           </p>
           <p class="mt-2 truncate text-[10px] text-white/25">来自《{{ r.post_title || "帖子已删除" }}》 · {{ fmtTime(r.created_at) }}</p>
+        </button>
+      </div>
+    </template>
+
+    <template v-else>
+      <Spinner v-if="bookmarksLoading || bookmarks === null" />
+      <EmptyState
+        v-else-if="bookmarks.length === 0"
+        title="还没有收藏"
+        desc="在帖子详情里点「收藏」，之后可以在这里快速找到。"
+      />
+      <div v-else class="flex flex-col gap-3">
+        <button
+          v-for="p in bookmarks"
+          :key="p.id"
+          :class="`${CARD} p-4 text-left transition hover:border-emerald-400/25 hover:bg-white/[0.06]`"
+          @click="emit('open-post', p.id)"
+        >
+          <div class="flex items-center gap-2">
+            <span :class="`rounded-lg border px-2 py-1 text-[10px] font-semibold ${boardMeta(p.board).cls}`">{{ boardMeta(p.board).name }}</span>
+            <span class="text-[10px] text-white/25">{{ fmtTime(p.created_at) }}</span>
+          </div>
+          <p class="mt-1 truncate text-sm font-semibold text-white/80">{{ p.title || "无标题" }}</p>
+          <p v-if="p.content" class="mt-1 line-clamp-2 text-xs leading-relaxed text-white/40">{{ p.content }}</p>
         </button>
       </div>
     </template>

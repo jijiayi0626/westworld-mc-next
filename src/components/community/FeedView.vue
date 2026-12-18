@@ -78,9 +78,18 @@ const announcements = ref<Announcement[]>([]);
 const servers = ref<ServerInfo[] | null>(null);
 
 const detailId = ref<number | null>(null);
-const detail = ref<{ post: ForumPostDetail; replies: ForumReply[]; liked: boolean } | null>(null);
+const detail = ref<{ post: ForumPostDetail; replies: ForumReply[]; liked: boolean; bookmarked: boolean } | null>(null);
 const detailLoading = ref(false);
 const detailError = ref("");
+const bookmarking = ref(false);
+
+// 编辑帖子
+const editing = ref(false);
+const editTitle = ref("");
+const editContent = ref("");
+const editImage = ref("");
+const editImageRef = ref<HTMLInputElement | null>(null);
+const savingEdit = ref(false);
 
 const composing = ref(false);
 const newBoard = ref("general");
@@ -190,7 +199,7 @@ watch(
 async function loadPosts() {
   error.value = "";
   try {
-    const qs = new URLSearchParams({ board: board.value, page: String(page.value) });
+    const qs = new URLSearchParams({ board: board.value, page: String(page.value), sort: sort.value });
     if (keyword.value) qs.set("keyword", keyword.value);
     const data = await api<{ items: ForumPostItem[]; total: number }>(`/forum/posts?${qs.toString()}`);
     items.value = data.items;
@@ -201,7 +210,7 @@ async function loadPosts() {
   }
 }
 
-watch([board, page, keyword], () => void loadPosts(), { immediate: true });
+watch([board, page, keyword, sort], () => void loadPosts(), { immediate: true });
 
 let serverAlive = true;
 let serverTimer: number | undefined;
@@ -252,8 +261,10 @@ async function openDetail(id: number) {
     /* 静态托管环境下忽略 */
   }
   try {
-    const data = await api<{ post: ForumPostDetail; replies: ForumReply[]; liked: boolean }>(`/forum/posts/${id}`);
-    detail.value = data;
+    const data = await api<{ post: ForumPostDetail; replies: ForumReply[]; liked: boolean; bookmarked?: boolean }>(
+      `/forum/posts/${id}`,
+    );
+    detail.value = { ...data, bookmarked: !!data.bookmarked };
   } catch (e) {
     detailError.value = e instanceof Error ? e.message : "帖子加载失败";
   } finally {
@@ -267,6 +278,8 @@ function closeDetail() {
   replyText.value = "";
   replyTo.value = null;
   detailError.value = "";
+  editing.value = false;
+  actionError.value = "";
   try {
     const url = new URL(window.location.href);
     url.searchParams.delete("post");
@@ -484,6 +497,84 @@ async function toggleLike() {
   }
 }
 
+async function toggleBookmark() {
+  if (!detail.value) return;
+  if (!props.me) {
+    emit("need-login");
+    return;
+  }
+  bookmarking.value = true;
+  try {
+    const r = await api<{ bookmarked: boolean }>(`/forum/posts/${detail.value.post.id}/bookmark`, { method: "POST" });
+    const prev = detail.value;
+    if (prev) detail.value = { ...prev, bookmarked: r.bookmarked };
+  } catch (e) {
+    actionError.value = e instanceof Error ? e.message : "收藏失败";
+  } finally {
+    bookmarking.value = false;
+  }
+}
+
+function openEdit() {
+  if (!detail.value) return;
+  editTitle.value = detail.value.post.title;
+  editContent.value = detail.value.post.content;
+  editImage.value = detail.value.post.image_url || "";
+  editing.value = true;
+  actionError.value = "";
+}
+
+async function submitEdit() {
+  if (!detail.value) return;
+  if (editTitle.value.trim().length < 5) {
+    actionError.value = "标题至少需要 5 个字";
+    return;
+  }
+  if (editContent.value.trim().length < 5 && !editImage.value) {
+    actionError.value = "正文至少需要 5 个字，或保留一张图片";
+    return;
+  }
+  savingEdit.value = true;
+  actionError.value = "";
+  try {
+    const r = await api<{ title: string; content: string; image_url: string }>(
+      `/forum/posts/${detail.value.post.id}`,
+      {
+        method: "PUT",
+        body: JSON.stringify({
+          title: editTitle.value.trim(),
+          content: editContent.value.trim(),
+          image_url: editImage.value,
+        }),
+      },
+    );
+    const prev = detail.value;
+    if (prev) {
+      detail.value = { ...prev, post: { ...prev.post, title: r.title, content: r.content, image_url: r.image_url } };
+    }
+    const postId = detail.value?.post.id;
+    if (postId !== undefined) {
+      const list = items.value;
+      if (list) {
+        items.value = list.map((p) =>
+          p.id === postId ? { ...p, title: r.title, content: r.content.slice(0, 160), image_url: r.image_url } : p,
+        );
+      }
+    }
+    editing.value = false;
+  } catch (e) {
+    actionError.value = e instanceof Error ? e.message : "保存失败";
+  } finally {
+    savingEdit.value = false;
+  }
+}
+
+function onEditImageChange(e: Event) {
+  const input = e.target as HTMLInputElement;
+  void uploadImage(input.files?.[0], (url) => (editImage.value = url));
+  input.value = "";
+}
+
 async function deletePost() {
   if (!detail.value) return;
   if (!window.confirm("确定删除这条帖子吗？")) return;
@@ -619,6 +710,24 @@ function onReplyImageChange(e: Event) {
         >
           {{ b.name }}
         </button>
+        <div class="flex items-center gap-1 rounded-lg border border-white/10 bg-white/[0.03] p-1">
+          <button
+            :class="`rounded-md px-2.5 py-1.5 text-[11px] font-semibold transition ${
+              sort === 'latest' ? 'bg-emerald-500/20 text-emerald-300' : 'text-white/40 hover:text-white/70'
+            }`"
+            @click="sort = 'latest'; page = 1"
+          >
+            最新
+          </button>
+          <button
+            :class="`rounded-md px-2.5 py-1.5 text-[11px] font-semibold transition ${
+              sort === 'hot' ? 'bg-emerald-500/20 text-emerald-300' : 'text-white/40 hover:text-white/70'
+            }`"
+            @click="sort = 'hot'; page = 1"
+          >
+            热门
+          </button>
+        </div>
         <form
           class="ml-auto flex min-w-[180px] flex-1 items-center gap-2 sm:max-w-[260px]"
           @submit.prevent="keyword = keywordInput.trim(); page = 1"
@@ -679,6 +788,7 @@ function onReplyImageChange(e: Event) {
             <div class="mt-3 flex items-center gap-4 text-[11px] text-white/30 tabular-nums">
               <span>{{ post.reply_count }} 评论</span>
               <span>{{ post.like_count }} 点赞</span>
+              <span>{{ post.views || 0 }} 浏览</span>
             </div>
           </div>
         </button>
@@ -754,6 +864,14 @@ function onReplyImageChange(e: Event) {
         <div class="mb-3 flex items-center gap-2">
           <span class="h-2 w-2 rounded-full bg-emerald-400" />
           <h3 class="text-sm font-bold text-white">官方公告</h3>
+          <a
+            href="/api/forum/feed.xml"
+            target="_blank"
+            rel="noopener"
+            class="ml-auto text-[10px] font-semibold text-white/35 transition hover:text-emerald-300"
+          >
+            RSS
+          </a>
         </div>
         <p v-if="announcements.length === 0" class="text-xs text-white/35">暂无公告</p>
         <div v-else class="flex flex-col divide-y divide-white/5">
@@ -886,6 +1004,7 @@ function onReplyImageChange(e: Event) {
               <button v-if="me && !canManage(detail.post.author_id)" :class="`${BTN_GHOST} py-2`" @click="openReportPost">
                 举报
               </button>
+              <button v-if="canManage(detail.post.author_id)" :class="BTN_GHOST" @click="openEdit()">编辑</button>
               <button v-if="canManage(detail.post.author_id)" :class="BTN_GHOST" @click="deletePost()">删除</button>
             </div>
           </div>
@@ -913,6 +1032,18 @@ function onReplyImageChange(e: Event) {
               {{ detail.liked ? "已点赞" : "点赞" }} · <span class="tabular-nums">{{ detail.post.like_count }}</span>
             </button>
             <span class="text-xs text-white/30 tabular-nums">{{ detail.post.reply_count }} 条评论</span>
+            <span class="text-xs text-white/30 tabular-nums">{{ detail.post.views || 0 }} 浏览</span>
+            <button
+              :class="`rounded-xl border px-3 py-2 text-xs font-semibold transition ${
+                detail.bookmarked
+                  ? 'border-emerald-400/30 bg-emerald-400/10 text-emerald-200'
+                  : 'border-white/10 bg-white/[0.04] text-white/50 hover:text-emerald-300'
+              }`"
+              :disabled="bookmarking"
+              @click="toggleBookmark()"
+            >
+              {{ detail.bookmarked ? "已收藏" : "收藏" }}
+            </button>
             <button :class="`${BTN_GHOST} ml-auto py-2`" @click="sharePost()">{{ copied ? "已复制链接" : "分享" }}</button>
           </div>
 
@@ -1086,6 +1217,57 @@ function onReplyImageChange(e: Event) {
           <button :class="BTN_GHOST" @click="reportTarget = null">取消</button>
           <button :class="BTN_PRIMARY" :disabled="reporting" @click="submitReport()">
             {{ reporting ? "提交中…" : "提交举报" }}
+          </button>
+        </div>
+      </div>
+    </CommunityModal>
+
+    <!-- 编辑帖子 -->
+    <CommunityModal
+      :open="editing"
+      :on-close="() => (editing = false)"
+      size="2xl"
+      label="编辑帖子"
+    >
+      <div class="mb-4 flex items-center justify-between">
+        <h3 class="text-base font-bold text-white">编辑帖子</h3>
+        <button class="rounded-lg p-2 text-white/40 transition hover:bg-white/10 hover:text-white" @click="editing = false">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="h-4 w-4">
+            <path d="M6 6l12 12M18 6L6 18" stroke-linecap="round" />
+          </svg>
+        </button>
+      </div>
+      <div class="flex flex-col gap-3">
+        <Note :text="actionError" />
+        <input v-model="editTitle" :class="INPUT" maxlength="120" placeholder="标题（5-120 字）" />
+        <textarea
+          v-model="editContent"
+          :class="`${INPUT} min-h-[180px] resize-y`"
+          maxlength="10000"
+          placeholder="正文内容…"
+        />
+        <div class="flex flex-wrap items-center gap-2">
+          <input ref="editImageRef" type="file" accept="image/*" class="hidden" @change="onEditImageChange" />
+          <button :class="BTN_GHOST" :disabled="uploadingImage" @click="editImageRef?.click()">
+            {{ uploadingImage ? "上传中…" : editImage ? "更换图片" : "添加图片" }}
+          </button>
+          <div v-if="editImage" class="relative">
+            <img :src="editImage" alt="帖子配图预览" class="h-16 w-auto rounded-lg border border-white/10 object-cover" />
+            <button
+              class="absolute -right-2 -top-2 inline-flex h-6 w-6 items-center justify-center rounded-lg border border-white/20 bg-[#0b1220] text-white/70 transition hover:bg-white/10 hover:text-white"
+              aria-label="移除图片"
+              @click="editImage = ''"
+            >
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M18 6 6 18M6 6l12 12" />
+              </svg>
+            </button>
+          </div>
+        </div>
+        <div class="flex items-center justify-end gap-2">
+          <button :class="BTN_GHOST" @click="editing = false">取消</button>
+          <button :class="BTN_PRIMARY" :disabled="savingEdit" @click="submitEdit()">
+            {{ savingEdit ? "保存中…" : "保存修改" }}
           </button>
         </div>
       </div>

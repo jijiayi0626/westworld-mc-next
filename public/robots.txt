@@ -1,0 +1,7 @@
+User-agent: *
+Allow: /
+Disallow: /admin
+Disallow: /user
+Disallow: /api/
+
+Sitemap: https://westworld.inumc.dpdns.org/sitemap.xml

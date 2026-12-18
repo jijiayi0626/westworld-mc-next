@@ -99,6 +99,20 @@ function sampleMax(id: number): number {
   return Math.max(1, ...seriesOf(id).map((s) => Number(s.players) || 0));
 }
 
+function sampleAvg(id: number): string {
+  const list = seriesOf(id);
+  if (!list.length) return "—";
+  const sum = list.reduce((acc, s) => acc + (Number(s.players) || 0), 0);
+  return (sum / list.length).toFixed(1);
+}
+
+function sampleUptime(id: number): string {
+  const list = seriesOf(id);
+  if (!list.length) return "—";
+  const online = list.filter((s) => s.status === "online").length;
+  return `${Math.round((online / list.length) * 100)}%`;
+}
+
 function seriesRange(id: number): string {
   const list = seriesOf(id);
   if (list.length < 2) return "";
@@ -273,7 +287,11 @@ onBeforeUnmount(() => {
               <polyline :points="sparkPoints(s.id)" class="trend-line" />
             </svg>
             <div v-else class="trend-empty">开始巡检后会自动积累趋势数据</div>
-            <span v-if="seriesOf(s.id).length" class="trend-peak">峰值 {{ sampleMax(s.id) }}</span>
+            <div v-if="seriesOf(s.id).length" class="trend-stats">
+              <span>峰值 {{ sampleMax(s.id) }}</span>
+              <span>平均 {{ sampleAvg(s.id) }}</span>
+              <span>在线率 {{ sampleUptime(s.id) }}</span>
+            </div>
           </div>
 
           <div class="players">
@@ -624,6 +642,14 @@ onBeforeUnmount(() => {
   align-self: flex-end;
   font-size: 10px;
   color: rgba(255, 255, 255, 0.25);
+  font-variant-numeric: tabular-nums;
+}
+.trend-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  font-size: 10px;
+  color: rgba(255, 255, 255, 0.3);
   font-variant-numeric: tabular-nums;
 }
 

@@ -1,0 +1,24 @@
+{
+  "name": "Westworld 西域之光",
+  "short_name": "西域之光",
+  "description": "我的世界原版生存服务器，纯净原版体验、生电友好、和谐社区。",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#0b1220",
+  "theme_color": "#0f172a",
+  "lang": "zh-CN",
+  "icons": [
+    {
+      "src": "/png/favicon-rounded.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/png/apple-touch-icon.png",
+      "sizes": "180x180",
+      "type": "image/png"
+    }
+  ]
+}
