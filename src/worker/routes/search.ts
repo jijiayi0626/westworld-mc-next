@@ -18,14 +18,17 @@ app.get("/", async (c) => {
   let posts: Record<string, unknown>[] = [];
   let users: Record<string, unknown>[] = [];
 
+  // 论坛帖子在独立社区库 FORUM_DB（未绑定时才回落主库），用户资料始终在主库
+  const forumDb = c.env.FORUM_DB ?? c.env.DB;
   try {
-    const { results } = await c.env.DB.prepare(
-      `SELECT id, title, board, author_name, created_at
-       FROM forum_posts
-       WHERE title LIKE ? OR content LIKE ?
-       ORDER BY id DESC
-       LIMIT 8`,
-    )
+    const { results } = await forumDb
+      .prepare(
+        `SELECT id, title, board, author_name, created_at
+         FROM forum_posts
+         WHERE title LIKE ? OR content LIKE ?
+         ORDER BY id DESC
+         LIMIT 8`,
+      )
       .bind(term, term)
       .all<Record<string, unknown>>();
     posts = results ?? [];

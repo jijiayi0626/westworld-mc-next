@@ -52,7 +52,14 @@ const FORUM_TABLES: TableDef[] = [
   { name: "forum_posts", safe: true },
   { name: "forum_replies", safe: true },
   { name: "forum_likes", safe: false },
+  { name: "forum_bookmarks", safe: false },
+  { name: "forum_notifications", safe: false },
+  { name: "forum_reports", safe: false },
+  { name: "forum_checkins", safe: false },
+  { name: "chat_rooms", safe: false },
+  { name: "chat_room_members", safe: false },
   { name: "chat_messages", safe: false },
+  { name: "user_contacts", safe: false },
 ];
 
 /** 配置内容备份中需要抹掉的敏感 settings key */

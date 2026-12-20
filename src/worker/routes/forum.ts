@@ -846,6 +846,7 @@ app.post("/posts/:id/delete", requireAuth, async (c) => {
   await db.batch([
     db.prepare("DELETE FROM forum_replies WHERE post_id = ?").bind(postId),
     db.prepare("DELETE FROM forum_likes WHERE post_id = ?").bind(postId),
+    db.prepare("DELETE FROM forum_bookmarks WHERE post_id = ?").bind(postId),
     db.prepare("DELETE FROM forum_notifications WHERE post_id = ?").bind(postId),
     db.prepare("DELETE FROM forum_reports WHERE post_id = ?").bind(postId),
     db.prepare("DELETE FROM forum_posts WHERE id = ?").bind(postId),
@@ -1181,13 +1182,22 @@ app.put("/admin/announcements/:id", async (c) => {
 app.delete("/admin/announcements/:id", async (c) => {
   const admin = c.get("user")!;
   const id = Number(c.req.param("id")) || 0;
-  const row = await fdb(c)
+  const db = fdb(c);
+  await ensureForumSchema(db);
+  const row = await db
     .prepare("SELECT id FROM forum_posts WHERE id = ? AND board = 'announcement'")
     .bind(id)
     .first<{ id: number }>();
   if (!row) return fail("公告不存在", 404);
 
-  await fdb(c).prepare("DELETE FROM forum_posts WHERE id = ?").bind(id).run();
+  await db.batch([
+    db.prepare("DELETE FROM forum_replies WHERE post_id = ?").bind(id),
+    db.prepare("DELETE FROM forum_likes WHERE post_id = ?").bind(id),
+    db.prepare("DELETE FROM forum_bookmarks WHERE post_id = ?").bind(id),
+    db.prepare("DELETE FROM forum_notifications WHERE post_id = ?").bind(id),
+    db.prepare("DELETE FROM forum_reports WHERE post_id = ?").bind(id),
+    db.prepare("DELETE FROM forum_posts WHERE id = ?").bind(id),
+  ]);
   await logOp(c.env.DB, c, admin.id, "forum_announcement_delete", `#${id}`);
   return ok({ deleted: true });
 });
@@ -1264,6 +1274,7 @@ app.post("/admin/reports/:id", async (c) => {
       await db.batch([
         db.prepare("DELETE FROM forum_replies WHERE post_id = ?").bind(report.target_id),
         db.prepare("DELETE FROM forum_likes WHERE post_id = ?").bind(report.target_id),
+        db.prepare("DELETE FROM forum_bookmarks WHERE post_id = ?").bind(report.target_id),
         db.prepare("DELETE FROM forum_notifications WHERE post_id = ?").bind(report.target_id),
         db.prepare("DELETE FROM forum_posts WHERE id = ?").bind(report.target_id),
       ]);

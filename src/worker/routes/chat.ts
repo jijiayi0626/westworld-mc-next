@@ -945,7 +945,13 @@ app.post("/rooms/:id/read", requireAuth, async (c) => {
   const roomId = Number(c.req.param("id")) || 0;
   if (!(await memberOf(db, roomId, user.id))) return fail("你不在该会话中", 403);
   const body = await c.req.json().catch(() => ({}));
-  const lastId = Number(body.last_id) || 0;
+  const requested = Number(body.last_id) || 0;
+  // 已读位只能前进到会话内真实存在的最新消息，避免客户端传入超大值把后续新消息也标记为已读
+  const latest = await db
+    .prepare("SELECT COALESCE(MAX(id), 0) AS n FROM chat_messages WHERE room_id = ?")
+    .bind(roomId)
+    .first<{ n: number }>();
+  const lastId = Math.max(0, Math.min(requested, Number(latest?.n) || 0));
   await db
     .prepare(
       "UPDATE chat_room_members SET last_read_id = MAX(last_read_id, ?) WHERE room_id = ? AND user_id = ?",

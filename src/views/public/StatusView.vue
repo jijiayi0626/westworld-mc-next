@@ -96,7 +96,7 @@ function sparkArea(id: number): string {
 }
 
 function sampleMax(id: number): number {
-  return Math.max(1, ...seriesOf(id).map((s) => Number(s.players) || 0));
+  return seriesOf(id).reduce((max, s) => Math.max(max, Number(s.players) || 0), 0);
 }
 
 function sampleAvg(id: number): string {
@@ -637,12 +637,6 @@ onBeforeUnmount(() => {
   color: rgba(255, 255, 255, 0.3);
   font-size: 11px;
   text-align: center;
-}
-.trend-peak {
-  align-self: flex-end;
-  font-size: 10px;
-  color: rgba(255, 255, 255, 0.25);
-  font-variant-numeric: tabular-nums;
 }
 .trend-stats {
   display: flex;

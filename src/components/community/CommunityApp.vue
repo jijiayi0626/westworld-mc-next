@@ -163,7 +163,6 @@ onMounted(() => {
 
 onBeforeUnmount(() => {
   window.clearInterval(srvTimer);
-  document.title = "西域社区";
 });
 
 // 顶栏标题显示未读数，切到其他页面时由路由恢复
