@@ -1,6 +1,6 @@
 import { Hono } from "hono";
 import type { AppEnv } from "../lib/auth";
-import { requireAuth } from "../lib/auth";
+import { requireAuth, optionalAuth } from "../lib/auth";
 import { hashPassword, verifyPassword } from "../lib/password";
 import { ok, fail } from "../lib/http";
 import { isValidPassword, isValidPlayerName, str } from "../lib/validate";
@@ -9,11 +9,11 @@ import { logUserAction } from "../lib/log";
 
 const app = new Hono<AppEnv>();
 
-app.use("*", requireAuth);
-
-// 我的信息
-app.get("/me", async (c) => {
-  const user = c.get("user")!;
+// 用户信息探测接口允许游客访问（未登录返回 data:null），其余接口均需登录。
+// 注意：这里不能用 app.use("*", requireAuth) 统一拦截，否则游客请求 /me 会先被拦成 401。
+app.get("/me", optionalAuth, async (c) => {
+  const user = c.get("user");
+  if (!user) return ok(null);
   const row = await c.env.DB.prepare(
     `SELECT u.id, u.username, u.email, u.role, u.status, u.avatar, u.bio, u.qq, u.discord, u.points,
             u.created_at, u.last_login_at, u.last_login_ip,
@@ -33,7 +33,7 @@ app.get("/me", async (c) => {
 });
 
 // 修改资料（bio/avatar/qq/discord/mc_username）
-app.post("/profile", async (c) => {
+app.post("/profile", requireAuth, async (c) => {
   const user = c.get("user")!;
   const body = await c.req.json().catch(() => ({}));
   const bio = str(body.bio, 200);
@@ -78,7 +78,7 @@ app.post("/profile", async (c) => {
 });
 
 // 修改密码（需旧密码）
-app.post("/password", async (c) => {
+app.post("/password", requireAuth, async (c) => {
   const user = c.get("user")!;
   const body = await c.req.json().catch(() => ({}));
   const oldPassword = str(body.old_password, 64);
@@ -100,7 +100,7 @@ app.post("/password", async (c) => {
 });
 
 // 我的通知
-app.get("/notifications", async (c) => {
+app.get("/notifications", requireAuth, async (c) => {
   const user = c.get("user")!;
   const { results } = await c.env.DB.prepare(
     "SELECT id, type, title, content, is_read, created_at FROM notifications WHERE user_id = ? ORDER BY id DESC LIMIT 50",
@@ -111,7 +111,7 @@ app.get("/notifications", async (c) => {
 });
 
 // 标记通知已读
-app.post("/notifications/read", async (c) => {
+app.post("/notifications/read", requireAuth, async (c) => {
   const user = c.get("user")!;
   const body = await c.req.json().catch(() => ({}));
   const id = Number(body.id);
@@ -128,7 +128,7 @@ app.post("/notifications/read", async (c) => {
 });
 
 // 我的操作日志
-app.get("/logs", async (c) => {
+app.get("/logs", requireAuth, async (c) => {
   const user = c.get("user")!;
   const { results } = await c.env.DB.prepare(
     "SELECT id, action, ip, ua, detail, created_at FROM user_logs WHERE user_id = ? ORDER BY id DESC LIMIT 50",
@@ -139,7 +139,7 @@ app.get("/logs", async (c) => {
 });
 
 // 安全中心：查看绑定的微软账号
-app.get("/bindings", async (c) => {
+app.get("/bindings", requireAuth, async (c) => {
   const user = c.get("user")!;
   const row = await c.env.DB.prepare(
     "SELECT mc_username, mc_uuid, ms_username, bound_at FROM microsoft_bindings WHERE user_id = ?",

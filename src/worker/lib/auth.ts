@@ -93,4 +93,33 @@ export async function requireAdmin(c: Context<AppEnv>, next: Next) {
   await next();
 }
 
+/**
+ * 可选登录态：用于「登录后返回个人信息、游客返回空」的公开探测接口（如 /user/me）。
+ * 与 requireAuth 不同，未登录 / 令牌无效时不返回 401，避免游客打开任意页面都在控制台刷红色报错；
+ * 只有令牌合法且账号正常时才注入 user/session，其它情况一律按游客放行。
+ */
+export async function optionalAuth(c: Context<AppEnv>, next: Next) {
+  try {
+    const token = readToken(c);
+    if (token) {
+      const payload = await verifyToken(token, getSecret(c));
+      const id = Number(payload?.sub);
+      if (payload && Number.isInteger(id) && id > 0) {
+        const row = await c.env.DB.prepare(
+          "SELECT id, username, role, status FROM users WHERE id = ?",
+        )
+          .bind(id)
+          .first<{ id: number; username: string; role: string; status: string }>();
+        if (row && row.status === "active") {
+          c.set("session", payload);
+          c.set("user", { id: row.id, username: row.username, role: row.role });
+        }
+      }
+    }
+  } catch (e) {
+    console.error("[auth] 可选会话校验异常:", e instanceof Error ? e.message : e);
+  }
+  await next();
+}
+
 export { getSecret, readToken };

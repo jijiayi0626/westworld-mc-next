@@ -29,10 +29,11 @@ const state = reactive<AuthState>({ user: null, loading: true, error: null });
 
 export async function refresh(): Promise<Me | null> {
   try {
-    const me = await api<Me>("/user/me");
-    state.user = me;
+    // 游客返回 data:null（可选登录态探测），不再以 401 报错呈现
+    const me = await api<Me | null>("/user/me");
+    state.user = me ?? null;
     state.error = null;
-    return me;
+    return state.user;
   } catch (e) {
     state.user = null;
     if (e instanceof ApiError && e.status === 401) {
