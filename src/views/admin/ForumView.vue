@@ -51,6 +51,8 @@ async function load() {
     forumList.value = f;
   } catch (e) {
     error.value = e instanceof Error ? e.message : "加载失败";
+    if (homeList.value === null) homeList.value = [];
+    if (forumList.value === null) forumList.value = [];
   }
 }
 

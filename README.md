@@ -8,6 +8,7 @@
 - 项目仓库：https://github.com/jijiayi0626/westworld-mc-next
 - 开发者：jijiayi0626（mr_jijiayi@outlook.com）
 - 更新日志：见 [CHANGELOG.md](./CHANGELOG.md)，后台「关于本站」页也可在线查看
+- 详细文档：[API 接口文档](./docs/API.md) · [部署与运维手册](./docs/DEPLOY.md) · [功能使用指南](./docs/USAGE.md)
 
 > 本网站为全新重构项目，与旧版 PHP 项目（mc-original）无任何关系。
 > 站点内容均由后台「内容管理」「可视化编辑」动态配置，前台刷新即时生效。
@@ -23,6 +24,7 @@
 - [部署上线](#部署上线)
 - [管理后台功能指南](#管理后台功能指南)
 - [常见操作](#常见操作)
+- [详细文档](#详细文档)
 
 ---
 
@@ -42,9 +44,11 @@
 | `/faq` | 常见问题 |
 | `/contact` | 联系表单（留言板） |
 | `/community` | 社区群二维码与加入入口 |
+| `/status` | 服务器实时状态与历史采样曲线 |
 | `/login` | 登录 / 注册 / 找回密码（支持 INU OAuth 登录、微软 OAuth / UPOP 绑定） |
-| `/user/*` | 用户中心：资料、改密、论坛（公告 + 聊天室）、入服申请、工单、AI 助手、订单、通知、操作日志、安全中心 |
-| `/admin/*` | 管理后台：统计、用户、内容、图库、公告、留言、论坛、工单、申请审核、AI（多场景）、商城、监控（RCON + MOTD）、风控看板、雨云面板、数据备份、设置、关于 |
+| `/forum` | 西域社区：社区动态（发帖 / 回复 / 点赞 / 收藏 / 举报 / 签到）、消息（社区群 / 群聊 / 私信 / 好友）、通知 |
+| `/user/*` | 用户中心：个人中心、安全中心（改密 / 三方绑定）、操作日志、通知中心、积分中心、入服申请、我的工单、我的订单、AI 助手、社区私信、我的帖子 |
+| `/admin/*` | 管理后台：统计、用户、内容、图库、公告与论坛、留言、社区举报、积分中心、工单、申请审核、AI（多场景）、商城、监控（RCON + MOTD）、风控看板、行为日志、D1 用量、雨云面板、数据备份、设置、关于 |
 
 ### 多模板与深浅主题
 
@@ -56,7 +60,7 @@
 | 模块 | 说明 |
 |---|---|
 | 认证 | 账号密码 + 同源校验（CSRF 防护）+ HttpOnly Cookie；INU OAuth 登录（PKCE）、微软 OAuth 与 UPOP 绑定 |
-| 论坛 | 公告（管理端发布）+ 聊天室（文字 / 图片、频控、日限额），独立 D1 数据库 `westworld-forum` 存储 |
+| 论坛 / 社区 | 公告（管理端发布）+ 西域社区（帖子 / 回复 / 点赞 / 收藏 / 举报 / 签到 / 通知）+ 私信与群聊（好友、@、撤回、在线状态），独立 D1 数据库 `westworld-forum` 存储，支持 RSS（`/api/forum/feed.xml`） |
 | 工单 / 申请 | 支持往返回复；入服申请审核通过后可经 RCON 自动加白名单 |
 | 商城 | 商品 + 订单 + Creem 支付；支持对接服务器经济插件（RCON 查询 / 扣款指令模板） |
 | 监控 | mcsrvstat 探测 + MineBBS MOTD 查询 API（可配置源站）+ RCON 命令执行 + 定时巡检 |
@@ -89,25 +93,33 @@
 
 ```
 src/
-├── main.ts / App.vue    # 应用入口
+├── main.ts / App.vue    # 应用入口（含全局搜索 CommandPalette）
 ├── router/              # 路由表；按 meta.css 分区加载样式并预取
-├── views/               # public / user / admin 页面
+├── views/
+│   ├── public/          # 前台静态页面
+│   ├── user/            # 用户中心页面
+│   ├── admin/           # 管理后台页面（含 settings 子页）
+│   └── community/       # 西域社区入口页面
 ├── components/
 │   ├── Shell.vue        # 用户中心 / 后台外壳（侧栏 + 顶栏）
 │   ├── community/       # 社区：动态、消息（社区群 / 群聊 / 私信 / 好友）、通知、个人资料
 │   ├── chat/            # 聊天面板 / 会话列表 / 房间逻辑（明暗两套主题）
-│   └── ui/              # Fuxsto 组件封装（按钮 / 卡片 / 输入 / 徽标 / 空状态）
+│   └── ui/              # 通用组件封装（按钮 / 卡片 / 输入 / 徽标 / 空状态）
+├── layouts/             # PublicLayout / UserLayout / AdminLayout
 ├── lib/                 # api / route-css / content / version
 ├── stores/              # 鉴权与站点状态
 ├── themes/              # 主题包（theme.json / Layout / Home / Nav / theme.css）
 └── worker/
-    ├── index.ts         # Hono 挂载 + 定时任务
-    ├── routes/          # auth / forum / chat / shop / monitor / rcon / ai ...
-    ├── lib/             # auth / http / validate / cipher / log
+    ├── index.ts         # Hono 挂载 + 惰性维护任务
+    ├── routes/          # auth / user / forum / chat / shop / monitor / rcon / ai ...
+    ├── lib/             # auth / http / validate / cipher / log / mail
+    ├── do/              # RconDO（RCON 长连接）
     └── db/              # schema.sql（主库）/ schema-forum.sql（论坛库）
 public/
-├── css/                 # 分区样式：front / admin / user / shell / fuxsto
-└── docs/                # 文档静态副本（后台「关于」在线查看）
+├── css/                 # 分区样式：front / admin / user / shell / mobile / fuxsto
+└── docs/                # README / CHANGELOG 静态副本（后台「关于」在线查看）
+docs/                    # 详细文档：API.md / DEPLOY.md / USAGE.md
+scripts/                 # 主题构建、vendor 复制、管理员种子、数据库迁移 SQL
 ```
 
 ---
@@ -190,3 +202,12 @@ npx wrangler deploy
 
 核心要求：中性色配色，不用渐变与发光；间距与圆角只用固定档位；同类元素左边缘对齐；设置项名称在左、控件在右；顺序表单名称在上；去掉页面外层卡片；分组有标题且组间留白；动效可打断、轻退场、柔和切换、入场缓出。
 
+
+
+## 详细文档
+
+| 文档 | 内容 |
+|---|---|
+| [docs/API.md](./docs/API.md) | 全部 HTTP 接口：模块前缀、鉴权规则、请求与响应字段、错误码一览、新增接口约定 |
+| [docs/DEPLOY.md](./docs/DEPLOY.md) | 架构与 Cloudflare 资源、环境变量与密钥、本地开发、首次部署、发版流程、定时任务、运维检查清单、日志排查、备份恢复与回滚 |
+| [docs/USAGE.md](./docs/USAGE.md) | 玩家前台、西域社区、用户中心、管理后台的功能使用说明与常见操作 |

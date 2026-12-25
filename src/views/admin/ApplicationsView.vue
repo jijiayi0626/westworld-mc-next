@@ -202,6 +202,7 @@ async function load() {
     stats.value = data.stats;
   } catch (e) {
     error.value = e instanceof Error ? e.message : "加载失败";
+    if (list.value === null) list.value = [];
   }
 }
 

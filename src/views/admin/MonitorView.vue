@@ -65,6 +65,7 @@ async function load() {
     servers.value = await api<ServerStatus[]>("/monitor/status");
   } catch (e) {
     error.value = e instanceof Error ? e.message : "加载失败";
+    if (servers.value === null) servers.value = [];
   }
 }
 

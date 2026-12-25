@@ -84,6 +84,7 @@ async function load() {
     list.value = await api<Message[]>("/contact/admin/list");
   } catch (e) {
     error.value = e instanceof Error ? e.message : "加载失败";
+    if (list.value === null) list.value = [];
   }
 }
 
@@ -106,6 +107,7 @@ async function loadNotify() {
     notify.value = await api<NotifySettings>("/contact/admin/notify-settings");
   } catch (e) {
     error.value = e instanceof Error ? e.message : "通知设置加载失败";
+    if (notify.value === null) notify.value = { enabled: false, events: {}, recipients: [], mail_ready: false };
   }
 }
 

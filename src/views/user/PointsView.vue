@@ -55,12 +55,19 @@ const success = ref("");
 const checking = ref(false);
 const amount = ref("");
 const exchanging = ref(false);
+const loading = ref(true);
+const loadFailed = ref(false);
 
 async function load() {
+  loading.value = true;
   try {
     data.value = await api<PointsData>("/points");
+    loadFailed.value = false;
   } catch (e) {
     error.value = e instanceof Error ? e.message : "积分信息加载失败";
+    if (!data.value) loadFailed.value = true;
+  } finally {
+    loading.value = false;
   }
 }
 
@@ -145,8 +152,12 @@ const rules = computed(() => {
   <div v-if="user">
     <PageHeader title="积分中心" desc="签到、发帖、评论都能获得积分，可兑换游戏币。" />
 
-    <Spinner v-if="data === null" text="加载积分…" />
-    <div v-else class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+    <Spinner v-if="loading" text="加载积分…" />
+    <Card v-else-if="loadFailed && !data" class="flex flex-col items-center gap-3 py-10 text-center">
+      <p class="text-[0.88rem] text-slate-500">{{ error || "积分信息加载失败" }}</p>
+      <Btn variant="ghost" :disabled="loading" @click="load">重新加载</Btn>
+    </Card>
+    <div v-else-if="data" class="grid grid-cols-1 lg:grid-cols-3 gap-6">
       <div class="flex flex-col gap-4">
         <Card class="text-center">
           <div class="text-[0.82rem] text-slate-500">当前积分</div>

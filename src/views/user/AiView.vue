@@ -24,13 +24,16 @@ const messages = ref<Message[] | null>(null);
 const input = ref("");
 const busy = ref(false);
 const error = ref("");
+const convosError = ref("");
 const bottomRef = ref<HTMLDivElement | null>(null);
 
 async function loadConvos() {
   try {
     convos.value = await api<Convo[]>("/ai/conversations");
+    convosError.value = "";
   } catch (e) {
-    error.value = e instanceof Error ? e.message : "加载失败";
+    convosError.value = e instanceof Error ? e.message : "加载失败";
+    if (convos.value === null) convos.value = [];
   }
 }
 
@@ -107,6 +110,10 @@ async function delConvo(id: number) {
       <Card class="h-fit">
         <h3 class="text-[0.9rem] font-bold text-slate-600 mb-3">历史会话</h3>
         <Empty v-if="convos === null" text="加载中..." />
+        <div v-else-if="convosError && convos.length === 0" class="flex flex-col items-center gap-2 py-6 text-center">
+          <p class="text-[0.82rem] text-slate-500">{{ convosError }}</p>
+          <Btn variant="ghost" size="sm" @click="loadConvos()">重新加载</Btn>
+        </div>
         <Empty v-else-if="convos.length === 0" text="暂无会话" />
         <div v-else class="flex flex-col gap-1">
           <div v-for="c in convos" :key="c.id" class="flex items-center gap-1">

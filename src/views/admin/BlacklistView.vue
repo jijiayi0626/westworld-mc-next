@@ -87,6 +87,22 @@ async function load() {
     risk.value = await api<RiskData>("/admin/risk");
   } catch (e) {
     error.value = e instanceof Error ? e.message : "加载失败";
+    if (risk.value === null)
+      risk.value = {
+        score: 0,
+        level: { label: "—", tone: "amber", desc: "风险数据加载失败，请稍后重试" },
+        factors: [],
+        stats: { total: 0, banned: 0, admins: 0, new_24h: 0, new_7d: 0, active_7d: 0 },
+        pending_apps: 0,
+        open_tickets: 0,
+        blacklist: [],
+        shared_register_ips: [],
+        shared_login_ips: [],
+        shared_fingerprints: [],
+        recent_registrations: [],
+        recent_logs: [],
+        rate_limits: [],
+      };
   }
 }
 

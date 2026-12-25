@@ -29,6 +29,7 @@ async function load() {
     list.value = await api<Application[]>("/application/mine");
   } catch (e) {
     error.value = e instanceof Error ? e.message : "加载失败";
+    if (list.value === null) list.value = [];
   }
 }
 

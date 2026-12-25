@@ -85,6 +85,8 @@ async function load() {
     }
   } catch (e) {
     error.value = e instanceof Error ? e.message : "加载失败";
+    if (products.value === null) products.value = [];
+    if (orders.value === null) orders.value = [];
   }
 }
 

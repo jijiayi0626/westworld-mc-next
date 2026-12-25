@@ -140,6 +140,7 @@ const rows = computed(() => {
 // —— 服务器状态（panel 样式，内联迁移自 ServerStatus） ——
 const server = ref<GameServer | null>(null);
 const failed = ref(false);
+const loading = ref(true);
 const online = computed(() => server.value?.status === "online");
 let timer: ReturnType<typeof setInterval> | undefined;
 
@@ -151,10 +152,13 @@ async function loadServer() {
       server.value = body.data[0];
       failed.value = false;
     } else {
-      failed.value = true;
+      // 接口返回空或异常：可能管理员尚未添加服务器，保留旧数据时不要误判为失败
+      if (!server.value) failed.value = true;
     }
   } catch {
-    failed.value = true;
+    if (!server.value) failed.value = true;
+  } finally {
+    loading.value = false;
   }
 }
 
@@ -282,13 +286,13 @@ onBeforeUnmount(() => {
             <h4 class="text-[1.05rem] font-bold text-slate-800">服务器状态</h4>
             <span
               class="inline-flex items-center gap-2 text-[0.78rem] font-semibold px-2 py-1 rounded-lg"
-              :class="failed ? 'bg-slate-100 text-slate-500' : online ? 'bg-emerald-50 text-accent-emerald' : 'bg-slate-100 text-slate-600'"
+              :class="loading ? 'bg-slate-100 text-slate-500' : failed ? 'bg-slate-100 text-slate-500' : online ? 'bg-emerald-50 text-accent-emerald' : 'bg-slate-100 text-slate-600'"
             >
               <span
                 class="w-1.5 h-1.5 rounded-full"
-                :class="failed ? 'bg-slate-400' : online ? 'bg-emerald-500' : 'bg-red-500'"
+                :class="loading ? 'bg-slate-300' : failed ? 'bg-slate-400' : online ? 'bg-emerald-500' : 'bg-red-500'"
               />
-              {{ failed ? "状态未知" : online ? "在线" : "离线" }}
+              {{ loading ? "检测中" : failed ? "状态未知" : online ? "在线" : "离线" }}
             </span>
           </div>
           <dl v-if="server" class="flex flex-col gap-2 text-[0.9rem]">
@@ -311,7 +315,11 @@ onBeforeUnmount(() => {
               <dd class="text-slate-700">{{ server.version }}</dd>
             </div>
           </dl>
-          <p v-else class="text-[0.85rem] text-slate-400">加载中...</p>
+          <p v-else-if="loading" class="text-[0.85rem] text-slate-400">加载中...</p>
+          <p v-else class="text-[0.85rem] text-slate-500 leading-relaxed">
+            {{ failed ? "暂时无法获取服务器状态，稍后再试。" : "管理员尚未添加服务器。" }}
+            <a href="/status" class="text-emerald-600 hover:underline">前往状态页</a>
+          </p>
         </div>
 
         <Card>

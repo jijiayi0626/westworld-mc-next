@@ -107,6 +107,7 @@ async function loadEconomy() {
     eco.value = await api<EconomyConfigView>("/shop/admin/economy");
   } catch (e) {
     error.value = e instanceof Error ? e.message : "经济配置加载失败";
+    if (eco.value === null) eco.value = { enabled: false, currency_name: "金币", balance_cmd: "", deduct_cmd: "", give_cmd: "" };
   }
 }
 

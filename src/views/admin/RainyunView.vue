@@ -99,6 +99,8 @@ async function loadOverview() {
     overview.value = await api<Overview>("/rainyun/admin/overview");
   } catch (e) {
     error.value = e instanceof Error ? e.message : "读取雨云实例失败";
+    if (overview.value === null)
+      overview.value = { configured: false, enabled: false, instances: [], error: error.value };
   }
 }
 

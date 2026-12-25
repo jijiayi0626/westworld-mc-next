@@ -71,7 +71,12 @@ const scenarioBusy = ref("");
 const scenarioTest = ref<Record<string, { ok: boolean; message: string; text?: string }>>({});
 
 onMounted(() => {
-  api<Usage[]>("/ai/admin/usage").then((d) => (list.value = d)).catch((e) => (error.value = e instanceof Error ? e.message : "加载失败"));
+  api<Usage[]>("/ai/admin/usage")
+    .then((d) => (list.value = d))
+    .catch((e) => {
+      error.value = e instanceof Error ? e.message : "加载失败";
+      if (list.value === null) list.value = [];
+    });
   api<AiConfig>("/ai/admin/config").then((d) => (cfg.value = d)).catch(() => {});
   api<{ providers: AiProvider[]; active_id: string }>("/ai/admin/providers")
     .then((d) => {

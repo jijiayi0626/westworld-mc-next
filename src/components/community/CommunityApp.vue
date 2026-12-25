@@ -456,6 +456,15 @@ function badgeOf(key: CommunityView) {
                 <path d="m9 18 6-6-6-6" />
               </svg>
             </button>
+            <RouterLink
+              to="/user/forum"
+              class="flex items-center justify-between rounded-lg border border-white/5 bg-white/[0.03] px-3 py-2 text-[11px] text-white/50 transition hover:bg-white/[0.07] hover:text-white"
+            >
+              我的帖子
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="text-white/20" aria-hidden="true">
+                <path d="m9 18 6-6-6-6" />
+              </svg>
+            </RouterLink>
             <button
               class="flex items-center justify-between rounded-lg border border-white/5 bg-white/[0.03] px-3 py-2 text-[11px] text-white/50 transition hover:bg-white/[0.07] hover:text-white"
               @click="avatarInput?.click()"

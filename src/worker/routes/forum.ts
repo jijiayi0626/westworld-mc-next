@@ -358,7 +358,7 @@ app.get("/boards", async (c) => {
   return ok(BOARDS);
 });
 
-// 帖子列表（公开）：board / page / keyword
+// 帖子列表（公开）：board / page / keyword / sort，mine=1 仅看当前登录用户自己的帖子
 app.get("/posts", async (c) => {
   const db = fdb(c);
   await ensureForumSchema(db);
@@ -368,6 +368,17 @@ app.get("/posts", async (c) => {
   const page = Math.max(1, Math.min(1000, Number(c.req.query("page")) || 1));
   const keyword = str(c.req.query("keyword"), 50).trim();
   const sort = c.req.query("sort") === "hot" ? "hot" : "latest";
+  const mine = c.req.query("mine") === "1" || c.req.query("mine") === "true";
+  // 作者筛选：mine=1 强制取当前登录用户，避免通过 author_id 任意枚举；未登录时返回空列表
+  const authorQuery = Number(c.req.query("author_id")) || 0;
+  let authorId = 0;
+  if (mine) {
+    const user = await optionalUser(c);
+    if (!user) return ok({ items: [], total: 0, page: 1 });
+    authorId = user.id;
+  } else {
+    authorId = authorQuery;
+  }
 
   const where: string[] = [];
   const binds: (string | number)[] = [];
@@ -378,6 +389,10 @@ app.get("/posts", async (c) => {
   if (keyword) {
     where.push("(p.title LIKE ? OR p.content LIKE ?)");
     binds.push(`%${keyword}%`, `%${keyword}%`);
+  }
+  if (authorId > 0) {
+    where.push("p.author_id = ?");
+    binds.push(authorId);
   }
   const whereSql = where.length ? `WHERE ${where.join(" AND ")}` : "";
 

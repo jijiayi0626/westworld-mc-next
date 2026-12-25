@@ -31,6 +31,7 @@ async function load(which: "mine" | "system" = "mine") {
     items.value = await api<LibItem[]>(`/upload/admin/library?tab=${which}`);
   } catch (e) {
     error.value = e instanceof Error ? e.message : "加载失败";
+    if (items.value === null) items.value = [];
   }
 }
 

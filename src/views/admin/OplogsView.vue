@@ -41,7 +41,10 @@ const actionFilter = ref("");
 onMounted(() => {
   api<OpLog[]>("/admin/oplogs")
     .then((v) => (list.value = v))
-    .catch((e) => (error.value = e instanceof Error ? e.message : "加载失败"));
+    .catch((e) => {
+      error.value = e instanceof Error ? e.message : "加载失败";
+      if (list.value === null) list.value = [];
+    });
 });
 
 const filtered = computed(() =>
