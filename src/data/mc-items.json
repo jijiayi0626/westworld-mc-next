@@ -1,0 +1,743 @@
+[
+  {
+    "id": "apple",
+    "name": "苹果",
+    "icon": "/mc-sprites/apple.png",
+    "category": "items",
+    "rarity": "",
+    "summary": "橡树和深色橡树的树叶偶尔会掉落苹果，可直接食用。",
+    "tags": [
+      "食物",
+      "采集"
+    ],
+    "stats": {
+      "恢复饥饿值": "4 点",
+      "饱和度": "2.4 点",
+      "堆叠上限": "64"
+    },
+    "enchantments": [],
+    "lore": [],
+    "recipes": []
+  },
+  {
+    "id": "awkward-potion",
+    "name": "粗制的药水",
+    "icon": "/mc-sprites/awkward-potion.png",
+    "category": "items",
+    "rarity": "",
+    "summary": "用下界疣和水瓶酿成，本身没有药水效果，可以继续酿造夜视或力量药水。",
+    "tags": [
+      "酿造",
+      "药水"
+    ],
+    "stats": {
+      "每批产量": "1 至 3 瓶"
+    },
+    "enchantments": [],
+    "lore": [],
+    "recipes": [
+      {
+        "type": "brewing",
+        "ingredient": "nether-wart",
+        "base": "water-bottle",
+        "fuel": "blaze-powder",
+        "count": 3
+      }
+    ]
+  },
+  {
+    "id": "blaze-powder",
+    "name": "烈焰粉",
+    "icon": "/mc-sprites/blaze-powder.png",
+    "category": "items",
+    "rarity": "",
+    "summary": "用烈焰棒制成的酿造台燃料，也能用于酿造力量药水。",
+    "tags": [
+      "酿造",
+      "燃料",
+      "下界"
+    ],
+    "stats": {},
+    "enchantments": [],
+    "lore": [],
+    "recipes": []
+  },
+  {
+    "id": "coal",
+    "name": "煤炭",
+    "icon": "/mc-sprites/coal.png",
+    "category": "items",
+    "rarity": "",
+    "summary": "用镐采集煤矿石获得，一块煤可以烧炼八件物品。",
+    "tags": [
+      "矿物",
+      "燃料"
+    ],
+    "stats": {
+      "最低工具": "木镐",
+      "燃烧时长": "80 秒",
+      "堆叠上限": "64"
+    },
+    "enchantments": [],
+    "lore": [],
+    "recipes": []
+  },
+  {
+    "id": "cobblestone",
+    "name": "圆石",
+    "icon": "/mc-sprites/cobblestone.png",
+    "category": "blocks",
+    "rarity": "",
+    "summary": "用镐挖掘石头获得，可制作石制工具和熔炉。",
+    "tags": [
+      "石材",
+      "建筑"
+    ],
+    "stats": {
+      "最低工具": "木镐",
+      "堆叠上限": "64"
+    },
+    "enchantments": [],
+    "lore": [],
+    "recipes": []
+  },
+  {
+    "id": "crafting-table",
+    "name": "工作台",
+    "icon": "/mc-sprites/crafting-table.png",
+    "category": "blocks",
+    "rarity": "",
+    "summary": "把合成区域扩大到 3 × 3，制作镐、床和熔炉。",
+    "tags": [
+      "合成",
+      "功能方块"
+    ],
+    "stats": {
+      "合成区域": "3 × 3",
+      "合适工具": "斧",
+      "堆叠上限": "64"
+    },
+    "enchantments": [],
+    "lore": [],
+    "recipes": [
+      {
+        "grid": [
+          [
+            "oak-planks",
+            "oak-planks"
+          ],
+          [
+            "oak-planks",
+            "oak-planks"
+          ]
+        ]
+      }
+    ]
+  },
+  {
+    "id": "diamond",
+    "name": "钻石",
+    "icon": "/mc-sprites/diamond.png",
+    "category": "items",
+    "rarity": "",
+    "summary": "用铁镐开采钻石矿石获得，可制作高级工具和附魔台。",
+    "tags": [
+      "矿物",
+      "合成材料"
+    ],
+    "stats": {
+      "来源": "钻石矿石",
+      "最低工具": "铁镐",
+      "堆叠上限": "64"
+    },
+    "enchantments": [],
+    "lore": [],
+    "recipes": []
+  },
+  {
+    "id": "diamond-ore",
+    "name": "钻石矿石",
+    "icon": "/mc-sprites/diamond-ore.png",
+    "category": "blocks",
+    "rarity": "",
+    "summary": "主世界深处的矿石，至少需要铁镐才能采到钻石。",
+    "tags": [
+      "矿石",
+      "采矿"
+    ],
+    "stats": {
+      "所在维度": "主世界",
+      "最低工具": "铁镐",
+      "默认掉落": "1 颗钻石"
+    },
+    "enchantments": [],
+    "lore": [],
+    "recipes": []
+  },
+  {
+    "id": "diamond-pickaxe",
+    "name": "钻石镐",
+    "icon": "/mc-sprites/diamond-pickaxe.png",
+    "category": "equipment",
+    "rarity": "普通",
+    "summary": "能采集黑曜石和远古残骸，基础耐久度为 1561。",
+    "tags": [
+      "工具",
+      "采矿"
+    ],
+    "stats": {
+      "耐久度": "1561",
+      "采掘等级": "钻石",
+      "堆叠上限": "1"
+    },
+    "enchantments": [],
+    "lore": [],
+    "recipes": [
+      {
+        "grid": [
+          [
+            "diamond",
+            "diamond",
+            "diamond"
+          ],
+          [
+            null,
+            "stick",
+            null
+          ],
+          [
+            null,
+            "stick",
+            null
+          ]
+        ]
+      }
+    ]
+  },
+  {
+    "id": "diamond-sword",
+    "name": "钻石剑",
+    "icon": "/mc-sprites/diamond-sword.png",
+    "category": "equipment",
+    "rarity": "普通",
+    "summary": "钻石制成的近战武器，适合在洞穴中对付成群的敌对生物。",
+    "tags": [
+      "武器",
+      "近战"
+    ],
+    "stats": {
+      "耐久度": "1561",
+      "攻击伤害": "7 点",
+      "堆叠上限": "1"
+    },
+    "enchantments": [],
+    "lore": [],
+    "recipes": [
+      {
+        "grid": [
+          [
+            null,
+            "diamond",
+            null
+          ],
+          [
+            null,
+            "diamond",
+            null
+          ],
+          [
+            null,
+            "stick",
+            null
+          ]
+        ]
+      }
+    ]
+  },
+  {
+    "id": "emerald",
+    "name": "绿宝石",
+    "icon": "/mc-sprites/emerald.png",
+    "category": "items",
+    "rarity": "",
+    "summary": "村民交易使用的货币，可以出售物资换取，也可以用来购买商品。",
+    "tags": [
+      "矿物",
+      "交易",
+      "货币"
+    ],
+    "stats": {},
+    "enchantments": [],
+    "lore": [],
+    "recipes": []
+  },
+  {
+    "id": "furnace",
+    "name": "熔炉",
+    "icon": "/mc-sprites/furnace.png",
+    "category": "blocks",
+    "rarity": "",
+    "summary": "用燃料烧炼粗铁、烹饪肉类，或将原木烧成木炭。",
+    "tags": [
+      "烧炼",
+      "功能方块"
+    ],
+    "stats": {
+      "每件耗时": "10 秒",
+      "回收工具": "镐",
+      "堆叠上限": "64"
+    },
+    "enchantments": [],
+    "lore": [],
+    "recipes": [
+      {
+        "grid": [
+          [
+            "cobblestone",
+            "cobblestone",
+            "cobblestone"
+          ],
+          [
+            "cobblestone",
+            null,
+            "cobblestone"
+          ],
+          [
+            "cobblestone",
+            "cobblestone",
+            "cobblestone"
+          ]
+        ]
+      }
+    ]
+  },
+  {
+    "id": "grass-block",
+    "name": "草方块",
+    "icon": "/mc-sprites/grass-block.png",
+    "category": "blocks",
+    "rarity": "",
+    "summary": "用精准采集保留草皮，靠自然蔓延铺出牧场。",
+    "tags": [
+      "自然",
+      "地表"
+    ],
+    "stats": {
+      "合适工具": "锹",
+      "常规掉落": "泥土",
+      "堆叠上限": "64"
+    },
+    "enchantments": [],
+    "lore": [],
+    "recipes": []
+  },
+  {
+    "id": "iron-ingot",
+    "name": "铁锭",
+    "icon": "/mc-sprites/iron-ingot.png",
+    "category": "items",
+    "rarity": "",
+    "summary": "将粗铁放入熔炉烧炼，用来制作铁镐、桶和剪刀。",
+    "tags": [
+      "矿物",
+      "合成材料"
+    ],
+    "stats": {
+      "常用原料": "粗铁",
+      "烧炼产量": "每件 1 锭",
+      "堆叠上限": "64"
+    },
+    "enchantments": [],
+    "lore": [],
+    "recipes": []
+  },
+  {
+    "id": "iron-pickaxe",
+    "name": "铁镐",
+    "icon": "/mc-sprites/iron-pickaxe.png",
+    "category": "equipment",
+    "rarity": "普通",
+    "summary": "能开采钻石矿石，制作一把需要三个铁锭和两根木棍。",
+    "tags": [
+      "工具",
+      "采矿"
+    ],
+    "stats": {
+      "耐久度": "250",
+      "采掘等级": "铁",
+      "堆叠上限": "1"
+    },
+    "enchantments": [],
+    "lore": [],
+    "recipes": [
+      {
+        "grid": [
+          [
+            "iron-ingot",
+            "iron-ingot",
+            "iron-ingot"
+          ],
+          [
+            null,
+            "stick",
+            null
+          ],
+          [
+            null,
+            "stick",
+            null
+          ]
+        ]
+      }
+    ]
+  },
+  {
+    "id": "nether-wart",
+    "name": "下界疣",
+    "icon": "/mc-sprites/nether-wart.png",
+    "category": "items",
+    "rarity": "",
+    "summary": "生长在灵魂沙上的酿造材料，可将水瓶中的水酿成粗制的药水。",
+    "tags": [
+      "酿造",
+      "下界"
+    ],
+    "stats": {},
+    "enchantments": [],
+    "lore": [],
+    "recipes": []
+  },
+  {
+    "id": "netherite-ingot",
+    "name": "下界合金锭",
+    "icon": "/mc-sprites/netherite-ingot.png",
+    "category": "items",
+    "rarity": "",
+    "summary": "用 4 份下界合金碎片和 4 个金锭合成，用于升级钻石装备。",
+    "tags": [
+      "锻造",
+      "矿物",
+      "下界"
+    ],
+    "stats": {},
+    "enchantments": [],
+    "lore": [],
+    "recipes": []
+  },
+  {
+    "id": "netherite-pickaxe",
+    "name": "下界合金镐",
+    "icon": "/mc-sprites/netherite-pickaxe.png",
+    "category": "equipment",
+    "rarity": "",
+    "summary": "在锻造台上升级钻石镐获得，升级时保留原有附魔。",
+    "tags": [
+      "工具",
+      "采矿",
+      "锻造"
+    ],
+    "stats": {
+      "采掘等级": "下界合金",
+      "堆叠上限": "1"
+    },
+    "enchantments": [],
+    "lore": [],
+    "recipes": [
+      {
+        "type": "smithing",
+        "template": "netherite-upgrade",
+        "base": "diamond-pickaxe",
+        "addition": "netherite-ingot"
+      }
+    ]
+  },
+  {
+    "id": "netherite-upgrade",
+    "name": "下界合金升级锻造模板",
+    "icon": "/mc-sprites/netherite-upgrade.png",
+    "category": "items",
+    "rarity": "",
+    "summary": "在堡垒遗迹的箱子里寻找，每次将钻石装备升级为下界合金装备会消耗一份。",
+    "tags": [
+      "锻造",
+      "下界"
+    ],
+    "stats": {},
+    "enchantments": [],
+    "lore": [],
+    "recipes": []
+  },
+  {
+    "id": "oak-log",
+    "name": "橡木原木",
+    "icon": "/mc-sprites/oak-log.png",
+    "category": "blocks",
+    "rarity": "",
+    "summary": "砍伐橡树得到的建材，也能烧成木炭。",
+    "tags": [
+      "木材",
+      "燃料"
+    ],
+    "stats": {
+      "合适工具": "斧",
+      "木板产量": "4 块",
+      "堆叠上限": "64"
+    },
+    "enchantments": [],
+    "lore": [],
+    "recipes": []
+  },
+  {
+    "id": "oak-planks",
+    "name": "橡木木板",
+    "icon": "/mc-sprites/oak-planks.png",
+    "category": "blocks",
+    "rarity": "",
+    "summary": "一块橡木原木可制成四块木板，背包里就能完成。",
+    "tags": [
+      "木材",
+      "建筑"
+    ],
+    "stats": {
+      "合成区域": "个人物品栏",
+      "每份产量": "4 块",
+      "堆叠上限": "64"
+    },
+    "enchantments": [],
+    "lore": [],
+    "recipes": [
+      {
+        "ingredients": [
+          "oak-log"
+        ],
+        "count": 4
+      }
+    ]
+  },
+  {
+    "id": "stick",
+    "name": "木棍",
+    "icon": "/mc-sprites/stick.png",
+    "category": "items",
+    "rarity": "",
+    "summary": "两块木板竖向排列可合成四根木棍，用来做工具柄和火把。",
+    "tags": [
+      "合成材料",
+      "燃料"
+    ],
+    "stats": {
+      "合成区域": "个人物品栏",
+      "每份产量": "4 根",
+      "堆叠上限": "64"
+    },
+    "enchantments": [],
+    "lore": [],
+    "recipes": [
+      {
+        "grid": [
+          [
+            "oak-planks",
+            null
+          ],
+          [
+            "oak-planks",
+            null
+          ]
+        ],
+        "count": 4
+      }
+    ]
+  },
+  {
+    "id": "stone",
+    "name": "石头",
+    "icon": "/mc-sprites/stone.png",
+    "category": "blocks",
+    "rarity": "",
+    "summary": "烧炼圆石或用带有精准采集附魔的镐直接采集，可切成石台阶。",
+    "tags": [
+      "石材",
+      "烧炼",
+      "建筑"
+    ],
+    "stats": {
+      "烧炼耗时": "10 秒",
+      "堆叠上限": "64"
+    },
+    "enchantments": [],
+    "lore": [],
+    "recipes": [
+      {
+        "type": "furnace",
+        "input": "cobblestone",
+        "fuel": "coal"
+      }
+    ]
+  },
+  {
+    "id": "stone-pickaxe",
+    "name": "石镐",
+    "icon": "/mc-sprites/stone-pickaxe.png",
+    "category": "equipment",
+    "rarity": "普通",
+    "summary": "开采铁矿石的入门工具，适合用来挖掘普通矿道。",
+    "tags": [
+      "工具",
+      "采矿"
+    ],
+    "stats": {
+      "耐久度": "131",
+      "采掘等级": "石",
+      "堆叠上限": "1"
+    },
+    "enchantments": [],
+    "lore": [],
+    "recipes": [
+      {
+        "grid": [
+          [
+            "cobblestone",
+            "cobblestone",
+            "cobblestone"
+          ],
+          [
+            null,
+            "stick",
+            null
+          ],
+          [
+            null,
+            "stick",
+            null
+          ]
+        ]
+      }
+    ]
+  },
+  {
+    "id": "stone-slab",
+    "name": "石台阶",
+    "icon": "/mc-sprites/stone-slab.png",
+    "category": "blocks",
+    "rarity": "",
+    "summary": "每块石头能切出 2 个石台阶，适合铺设缓坡和小路。",
+    "tags": [
+      "石材",
+      "切石",
+      "建筑"
+    ],
+    "stats": {
+      "每份产量": "2 个",
+      "堆叠上限": "64"
+    },
+    "enchantments": [],
+    "lore": [],
+    "recipes": [
+      {
+        "type": "stonecutting",
+        "input": "stone",
+        "count": 2
+      }
+    ]
+  },
+  {
+    "id": "traveler-pickaxe",
+    "name": "远行者之镐",
+    "icon": "/mc-sprites/traveler-pickaxe.png",
+    "category": "equipment",
+    "rarity": "史诗",
+    "summary": "示例生存服的专属工具，由钻石镐升级而成，可用指令修复。",
+    "tags": [
+      "服务器",
+      "自定义装备"
+    ],
+    "stats": {
+      "采掘等级": "钻石",
+      "耐久度": "1561",
+      "修复费用": "50 金币"
+    },
+    "enchantments": [
+      "效率 IV",
+      "耐久 III"
+    ],
+    "lore": [
+      "矿道尽头，仍有<gradient:#94e6ff:#ffda8b>星光</gradient>。"
+    ],
+    "recipes": [
+      {
+        "grid": [
+          [
+            null,
+            "diamond",
+            null
+          ],
+          [
+            "diamond",
+            "diamond-pickaxe",
+            "diamond"
+          ],
+          [
+            null,
+            "diamond",
+            null
+          ]
+        ]
+      }
+    ]
+  },
+  {
+    "id": "water-bottle",
+    "name": "水瓶",
+    "icon": "/mc-sprites/water-bottle.png",
+    "category": "items",
+    "rarity": "",
+    "summary": "手持玻璃瓶对水源使用即可装水，用来酿造药水。",
+    "tags": [
+      "酿造"
+    ],
+    "stats": {},
+    "enchantments": [],
+    "lore": [],
+    "recipes": []
+  },
+  {
+    "id": "wooden-pickaxe",
+    "name": "木镐",
+    "icon": "/mc-sprites/wooden-pickaxe.png",
+    "category": "equipment",
+    "rarity": "普通",
+    "summary": "用三块木板和两根木棍合成，能采集石头与煤矿石。",
+    "tags": [
+      "工具",
+      "采矿"
+    ],
+    "stats": {
+      "耐久度": "59",
+      "采掘等级": "木",
+      "堆叠上限": "1"
+    },
+    "enchantments": [],
+    "lore": [],
+    "recipes": [
+      {
+        "grid": [
+          [
+            "oak-planks",
+            "oak-planks",
+            "oak-planks"
+          ],
+          [
+            null,
+            "stick",
+            null
+          ],
+          [
+            null,
+            "stick",
+            null
+          ]
+        ]
+      }
+    ]
+  }
+]

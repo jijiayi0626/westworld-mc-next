@@ -327,16 +327,19 @@
 
 | 方法 | 路径 | 鉴权 | 说明 |
 |---|---|---|---|
-| POST | `/chat` | 登录 | 与玩家 AI 助手对话 `{ conversation_id?, message }` |
+| POST | `/chat` | 登录 | 与玩家 AI 助手对话 `{ content, conversation_id?, model? }`，返回 `{ conversation_id, reply, model }` |
+| GET | `/models` | 登录 | 当前可选模型列表（脱敏）`{ models, default_model, ai_enabled }` |
 | GET | `/conversations` | 登录 | 我的对话列表 |
 | GET | `/conversations/:id` | 登录 | 对话详情（含消息） |
 | POST | `/conversations/:id/delete` | 登录 | 删除对话 |
-| GET | `/admin/providers` | 管理员 | 供应商模板列表与当前启用项 |
-| POST | `/admin/providers/save` | 管理员 | 新增 / 保存供应商模板 |
-| POST | `/admin/providers/activate` | 管理员 | 切换启用供应商 |
-| POST | `/admin/providers/health` | 管理员 | 供应商连通性体检 |
-| POST | `/admin/providers/test` | 管理员 | 测试指定供应商 |
-| GET | `/admin/config` | 管理员 | AI 基础配置（启用、密钥、地址、模型、日限额） |
+| GET | `/admin/providers` | 管理员 | 接口模板列表（含 `models`、`template`、`enabled`，密钥脱敏）与当前启用项 |
+| POST | `/admin/providers/save` | 管理员 | 保存接口模板列表（支持多模型 `models`、协议模板 `template`、开关 `enabled`） |
+| POST | `/admin/providers/activate` | 管理员 | 切换启用接口模板 `{ id, model? }`（可同时设默认模型） |
+| POST | `/admin/providers/health` | 管理员 | 启用模板连通性体检，当前不可用自动切到首个可用模板 |
+| POST | `/admin/providers/test` | 管理员 | 测试指定模板连通 `{ id }` 或未保存草稿 `{ provider }` |
+| POST | `/admin/providers/pull-models` | 管理员 | 拉取上游模型列表 `{ id?, provider?, scope?, base_url?, template? }` |
+| POST | `/admin/providers/speedtest` | 管理员 | 流式测速 t/s `{ id?, provider?, scope?, model?, template? }`，返回 `{ tps, ttft_ms, total_ms, tokens, estimated, preview }` |
+| GET | `/admin/config` | 管理员 | AI 基础配置（启用、密钥、地址、默认模型 `model`、多模型 `models`、协议模板 `template`、日限额） |
 | POST | `/admin/config` | 管理员 | 保存 AI 基础配置 |
 | GET | `/admin/usage` | 管理员 | 用户用量统计 |
 | GET | `/admin/scenarios` | 管理员 | 多场景配置（`chat` / `ticket_summary` / `application_review` / `reply_draft`） |

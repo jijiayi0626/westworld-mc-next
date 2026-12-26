@@ -16,6 +16,14 @@ interface Message {
   role: string;
   content: string;
   created_at: string;
+  model?: string;
+}
+
+interface ModelOption {
+  model: string;
+  label: string;
+  provider_name: string;
+  is_default: boolean;
 }
 
 const convos = ref<Convo[] | null>(null);
@@ -26,6 +34,32 @@ const busy = ref(false);
 const error = ref("");
 const convosError = ref("");
 const bottomRef = ref<HTMLDivElement | null>(null);
+
+// 多模型选择：读取后台配置的可用模型，记住玩家上次选择
+const MODEL_STORAGE_KEY = "ww_ai_selected_model";
+const modelOptions = ref<ModelOption[]>([]);
+const selectedModel = ref("");
+const aiEnabled = ref(true);
+
+async function loadModels() {
+  try {
+    const d = await api<{ models: ModelOption[]; default_model: string; ai_enabled: boolean }>("/ai/models");
+    modelOptions.value = d.models || [];
+    aiEnabled.value = d.ai_enabled !== false;
+    const saved = localStorage.getItem(MODEL_STORAGE_KEY) || "";
+    if (saved && modelOptions.value.some((m) => m.model === saved)) {
+      selectedModel.value = saved;
+    } else {
+      selectedModel.value = d.default_model || modelOptions.value[0]?.model || "";
+    }
+  } catch {
+    modelOptions.value = [];
+  }
+}
+
+function onModelChange() {
+  if (selectedModel.value) localStorage.setItem(MODEL_STORAGE_KEY, selectedModel.value);
+}
 
 async function loadConvos() {
   try {
@@ -39,6 +73,7 @@ async function loadConvos() {
 
 onMounted(() => {
   void loadConvos();
+  void loadModels();
 });
 
 watch(messages, async () => {
@@ -71,11 +106,18 @@ async function send() {
   input.value = "";
   messages.value = [...(messages.value || []), { id: Date.now(), role: "user", content, created_at: "" }];
   try {
-    const data = await api<{ conversation_id: number; reply: string }>("/ai/chat", {
+    const data = await api<{ conversation_id: number; reply: string; model?: string }>("/ai/chat", {
       method: "POST",
-      body: JSON.stringify({ content, conversation_id: current.value ?? undefined }),
+      body: JSON.stringify({
+        content,
+        conversation_id: current.value ?? undefined,
+        model: selectedModel.value || undefined,
+      }),
     });
-    messages.value = [...(messages.value || []), { id: Date.now() + 1, role: "assistant", content: data.reply, created_at: "" }];
+    messages.value = [
+      ...(messages.value || []),
+      { id: Date.now() + 1, role: "assistant", content: data.reply, created_at: "", model: data.model },
+    ];
     current.value = data.conversation_id;
     await loadConvos();
   } catch (err) {
@@ -101,7 +143,18 @@ async function delConvo(id: number) {
   <div>
     <PageHeader title="AI 助手" desc="咨询服务器玩法、申请、规则等问题">
       <template #right>
-        <Btn :variant="current === null ? 'ghost' : 'primary'" @click="newConvo">新对话</Btn>
+        <div class="flex items-center gap-2 flex-wrap">
+          <select
+            v-if="modelOptions.length > 1"
+            v-model="selectedModel"
+            aria-label="选择 AI 模型"
+            class="bg-white border border-slate-200 rounded-[10px] px-3 py-2 text-[0.84rem] font-mono text-slate-700 focus:outline-none focus:border-emerald-500 cursor-pointer max-w-[240px]"
+            @change="onModelChange"
+          >
+            <option v-for="m in modelOptions" :key="m.model" :value="m.model">{{ m.label }}（{{ m.provider_name }}）</option>
+          </select>
+          <Btn :variant="current === null ? 'ghost' : 'primary'" @click="newConvo">新对话</Btn>
+        </div>
       </template>
     </PageHeader>
 
@@ -161,12 +214,18 @@ async function delConvo(id: number) {
             <div
               v-for="m in messages"
               :key="m.id"
-              class="px-4 py-3 rounded-[12px] text-[0.9rem] leading-relaxed whitespace-pre-wrap max-w-[85%]"
-              :class="m.role === 'user'
-                ? 'self-end bg-emerald-50 border border-emerald-200 text-slate-800'
-                : 'self-start bg-slate-50 border border-slate-200 text-slate-700'"
+              class="max-w-[85%] flex flex-col"
+              :class="m.role === 'user' ? 'self-end items-end' : 'self-start items-start'"
             >
-              {{ m.content }}
+              <div
+                class="px-4 py-3 rounded-[12px] text-[0.9rem] leading-relaxed whitespace-pre-wrap w-full"
+                :class="m.role === 'user'
+                  ? 'bg-emerald-50 border border-emerald-200 text-slate-800'
+                  : 'bg-slate-50 border border-slate-200 text-slate-700'"
+              >
+                {{ m.content }}
+              </div>
+              <span v-if="m.role === 'assistant' && m.model" class="text-[0.7rem] text-slate-400 font-mono mt-1 px-1">{{ m.model }}</span>
             </div>
           </template>
           <div v-if="busy" class="self-start px-4 py-3 rounded-[12px] bg-slate-50 border border-slate-200 text-slate-500 text-[0.85rem]">

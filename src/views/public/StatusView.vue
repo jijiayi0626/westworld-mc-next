@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from "vue";
 import { api } from "@/lib/api";
+import McServerLivePanel from "@/components/mc/McServerLivePanel.vue";
 
 interface ServerRow {
   id: number;
@@ -321,6 +322,8 @@ onBeforeUnmount(() => {
           </div>
         </article>
       </div>
+
+      <McServerLivePanel />
     </div>
   </section>
 </template>

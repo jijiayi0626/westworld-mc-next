@@ -4,6 +4,20 @@ import { requireAuth, requireAdmin } from "../lib/auth";
 import { ok, fail } from "../lib/http";
 import { str } from "../lib/validate";
 import { logOp } from "../lib/log";
+import {
+  buildChatRequest,
+  describeUpstreamError,
+  estimateTokens,
+  fetchUpstreamModels,
+  normalizeModelList,
+  normalizeTemplate,
+  parseChatResponse,
+  readChatStream,
+  resolveTemplateOrder,
+  validateUpstreamBaseUrl,
+  type AiApiTemplate,
+  type ConcreteTemplate,
+} from "../lib/ai-protocol";
 
 const app = new Hono<AppEnv>();
 
@@ -12,6 +26,8 @@ export interface AiConfig {
   api_key: string;
   base_url: string;
   model: string;
+  models: string[];
+  template: AiApiTemplate;
   daily_limit: number;
 }
 
@@ -20,38 +36,13 @@ const DEFAULT_AI: AiConfig = {
   api_key: "",
   base_url: "https://api.openai.com/v1",
   model: "gpt-4o-mini",
+  models: ["gpt-4o-mini"],
+  template: "auto",
   daily_limit: 5,
 };
 
-/** 归一化 OpenAI 兼容端点：base_url 已含 /chat/completions 时直接用，否则追加 */
-function chatUrl(baseUrl: string): string {
-  const b = baseUrl.replace(/\/+$/, "");
-  return b.endsWith("/chat/completions") ? b : `${b}/chat/completions`;
-}
-
-/** 提取上游错误摘要，便于排查密钥/模型/额度问题 */
-async function upstreamError(resp: Response): Promise<string> {
-  let detail = "";
-  try {
-    detail = (await resp.text()).slice(0, 180);
-  } catch {
-    /* ignore */
-  }
-  const map: Record<number, string> = {
-    401: "API 密钥无效或未授权（401）",
-    403: "无权访问该模型（403）",
-    404: "端点或模型不存在（404），请检查 Base URL 与模型名",
-    429: "额度用尽或请求过于频繁（429）",
-    500: "供应商服务异常（500）",
-    502: "供应商网关异常（502）",
-    503: "供应商服务不可用（503）",
-  };
-  const hint = map[resp.status] ? `${map[resp.status]}：` : `HTTP ${resp.status}：`;
-  return hint + detail;
-}
-
 /** 读取 AI 配置：优先数据库 site_settings.ai_config，回退环境变量；
- *  若配置了多接口模板（ai_providers）且选中了当前模板（ai_active_provider），则用模板的端点/模型/密钥覆盖。 */
+ *  若配置了多接口模板（ai_providers）且选中了当前模板（ai_active_provider），则用模板的端点/模型/密钥/协议覆盖。 */
 export async function loadAiConfig(db: D1Database, env: AppEnv["Bindings"]): Promise<AiConfig> {
   const row = await db.prepare("SELECT value FROM site_settings WHERE key = 'ai_config'").first<{ value: string }>();
   let cfg: AiConfig = { ...DEFAULT_AI };
@@ -70,6 +61,9 @@ export async function loadAiConfig(db: D1Database, env: AppEnv["Bindings"]): Pro
   if (envKey) cfg.api_key = cfg.api_key || envKey;
   if (envBase) cfg.base_url = cfg.base_url || envBase;
   if (envModel) cfg.model = cfg.model || envModel;
+  cfg.model = str(cfg.model, 120).trim() || DEFAULT_AI.model;
+  cfg.models = normalizeModelList(cfg.models, cfg.model, 20);
+  cfg.template = normalizeTemplate(cfg.template);
 
   // 多接口模板：当前选中的模板优先级最高
   try {
@@ -79,11 +73,13 @@ export async function loadAiConfig(db: D1Database, env: AppEnv["Bindings"]): Pro
     ]);
     if (activeRow?.value && listRow?.value) {
       const providers = JSON.parse(listRow.value) as AiProvider[];
-      const p = providers.find((x) => x.id === activeRow.value);
+      const p = Array.isArray(providers) ? providers.find((x) => x && x.id === activeRow.value) : undefined;
       if (p) {
         if (p.base_url) cfg.base_url = p.base_url;
         if (p.model) cfg.model = p.model;
         if (p.api_key) cfg.api_key = p.api_key;
+        cfg.template = normalizeTemplate(p.template);
+        cfg.models = normalizeModelList(p.models, p.model || cfg.model, 20);
       }
     }
   } catch {
@@ -234,25 +230,76 @@ export interface AiCompleteResult {
   text: string;
   message?: string;
   model?: string;
+  template?: string;
+  provider?: string;
+}
+
+interface AiTarget {
+  id: string;
+  name: string;
+  base_url: string;
+  model: string;
+  models: string[];
+  api_key: string;
+  template: AiApiTemplate;
+}
+
+/** 单次上游非流式调用（带协议解析与 HTTP 状态返回，便于决定是否跨协议重试） */
+async function runChatAttempt(
+  target: AiTarget,
+  model: string,
+  concrete: ConcreteTemplate,
+  systemPrompt: string,
+  turns: { role: string; content: string }[],
+  temperature: number,
+  maxTokens: number,
+  timeoutMs = 30_000,
+): Promise<{ ok: boolean; text: string; status: number; error: string }> {
+  const spec = buildChatRequest({
+    baseUrl: target.base_url,
+    apiKey: target.api_key,
+    model,
+    template: concrete,
+    systemPrompt,
+    messages: turns,
+    temperature,
+    maxTokens,
+    stream: false,
+  });
+  try {
+    const resp = await fetch(spec.url, {
+      method: "POST",
+      headers: spec.headers,
+      body: JSON.stringify(spec.body),
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+    if (!resp.ok) {
+      return { ok: false, text: "", status: resp.status, error: await describeUpstreamError(resp) };
+    }
+    const data = await resp.json();
+    const parsed = parseChatResponse(data, concrete);
+    return { ok: true, text: parsed.text, status: 200, error: "" };
+  } catch (e) {
+    const msg = e instanceof Error && e.name === "TimeoutError" ? "AI 请求超时" : e instanceof Error ? e.message : "AI 请求失败";
+    return { ok: false, text: "", status: 0, error: msg };
+  }
 }
 
 /**
- * 通用补全：读取全局配置 + 场景提示词，调用 OpenAI 兼容接口。
+ * 通用补全：自动切换接口协议模板（OpenAI / Anthropic / Gemini）并在多个接口、多个模型之间故障转移。
  * 不处理每日限额（由调用方决定），失败时返回可读错误而不是抛异常。
+ * options.model 指定模型时，优先在配置了该模型的接口模板之间尝试该模型。
  */
 export async function aiComplete(
   db: D1Database,
   env: AppEnv["Bindings"],
   scenarioId: string,
   messages: { role: string; content: string }[],
-  options?: { force?: boolean },
+  options?: { force?: boolean; model?: string },
 ): Promise<AiCompleteResult> {
   const cfg = await loadAiConfig(db, env);
   if (!cfg.enabled && !options?.force) {
     return { ok: false, text: "", message: "AI 功能未启用，请先在「AI 管理」中开启总开关" };
-  }
-  if (!cfg.api_key && !(await readProviders(db)).some((p) => p.api_key)) {
-    return { ok: false, text: "", message: "AI 服务未配置 API Key，请在「AI 管理」中填写" };
   }
   const scenarios = await loadAiScenarios(db);
   const scenario = scenarios.find((s) => s.id === scenarioId);
@@ -268,87 +315,125 @@ export async function aiComplete(
     .first<{ value: string }>();
   const activeId = activeRow?.value || "";
   const providers = await readProviders(db);
-  const candidates: { id: string; cfg: AiConfig }[] = [];
-  if (cfg.api_key) candidates.push({ id: activeId || "default", cfg });
-  for (const p of providers) {
-    if (p.id === activeId || !p.api_key) continue;
-    candidates.push({
-      id: p.id,
-      cfg: {
-        ...cfg,
-        api_key: p.api_key,
-        base_url: p.base_url || cfg.base_url,
-        model: p.model || cfg.model,
-      },
+  const enabledProviders = providers.filter((p) => p.enabled && p.api_key);
+
+  const targets: AiTarget[] = [];
+  const activeProvider = enabledProviders.find((p) => p.id === activeId);
+  // 当前选中的接口模板排第一；未选中模板时全局配置排第一
+  if (activeProvider) {
+    targets.push({
+      id: activeProvider.id,
+      name: activeProvider.name,
+      base_url: activeProvider.base_url || cfg.base_url,
+      model: activeProvider.model || cfg.model,
+      models: normalizeModelList(activeProvider.models, activeProvider.model || cfg.model, 10),
+      api_key: activeProvider.api_key,
+      template: activeProvider.template,
     });
   }
-  if (!candidates.length) {
+  if (cfg.api_key && !targets.some((t) => t.id === "default" && t.api_key === cfg.api_key && t.base_url === cfg.base_url)) {
+    targets.push({
+      id: "default",
+      name: "全局默认接口",
+      base_url: cfg.base_url,
+      model: cfg.model,
+      models: normalizeModelList(cfg.models, cfg.model, 10),
+      api_key: cfg.api_key,
+      template: cfg.template,
+    });
+  }
+  for (const p of enabledProviders) {
+    if (targets.some((t) => t.id === p.id)) continue;
+    targets.push({
+      id: p.id,
+      name: p.name,
+      base_url: p.base_url || cfg.base_url,
+      model: p.model || cfg.model,
+      models: normalizeModelList(p.models, p.model || cfg.model, 10),
+      api_key: p.api_key,
+      template: p.template,
+    });
+  }
+
+  const wantedModel = (options?.model || "").trim().slice(0, 120);
+  const usableTargets = wantedModel
+    ? targets
+        .filter((t) => t.models.includes(wantedModel) || t.model === wantedModel)
+        .map((t) => ({ ...t, models: [wantedModel], model: wantedModel }))
+    : targets;
+
+  if (!usableTargets.length) {
+    if (wantedModel) return { ok: false, text: "", message: `所选模型「${wantedModel}」未在已配置密钥的接口模板中` };
     return { ok: false, text: "", message: "AI 服务未配置 API Key，请在「AI 管理」中填写" };
   }
 
-  const payload = {
-    messages: [
-      { role: "system", content: `${scenario.system_prompt}${AI_IDENTITY_GUARD}` },
-      ...messages
-        .filter((m) => m && typeof m.content === "string" && m.content)
-        .slice(-24)
-        .map((m) => ({
-          role: m.role === "assistant" ? "assistant" : m.role === "system" ? "system" : "user",
-          content: sanitizeAiText(m.content).slice(0, 8000),
-        }))
-        .filter((m) => m.content),
-    ],
-  };
+  const systemPrompt = `${scenario.system_prompt}${AI_IDENTITY_GUARD}`;
+  const turns = messages
+    .filter((m) => m && typeof m.content === "string" && m.content)
+    .slice(-24)
+    .map((m) => ({
+      role: m.role === "assistant" ? "assistant" : m.role === "system" ? "system" : "user",
+      content: sanitizeAiText(m.content).slice(0, 8000),
+    }))
+    .filter((m) => m.content);
 
   let lastError = "AI 请求失败";
-  // 自动容灾：按「当前模板 → 其他模板」顺序最多尝试 4 个，成功即返回
-  for (const candidate of candidates.slice(0, 4)) {
-    const model = candidate.cfg.model || "gpt-4o-mini";
-    try {
-      const resp = await fetch(chatUrl(candidate.cfg.base_url || "https://api.openai.com/v1"), {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${candidate.cfg.api_key}`,
-        },
-        body: JSON.stringify({
-          model,
-          temperature: scenario.temperature,
-          max_tokens: scenario.max_tokens,
-          ...payload,
-        }),
-        signal: AbortSignal.timeout(30_000),
-      });
-      if (!resp.ok) {
-        lastError = await upstreamError(resp);
-        continue;
+  let attemptCount = 0;
+  const MAX_ATTEMPTS = 10; // 上限防止极端多模型×多协议拖垮请求
+
+  for (const target of usableTargets) {
+    const modelsToTry = (target.models.length ? target.models : [target.model]).slice(0, 3);
+    let skipTarget = false;
+    for (const model of modelsToTry) {
+      if (skipTarget || attemptCount >= MAX_ATTEMPTS) break;
+      const protocols = resolveTemplateOrder(target.base_url, model, target.template);
+      for (const proto of protocols) {
+        if (attemptCount >= MAX_ATTEMPTS) break;
+        attemptCount++;
+        const r = await runChatAttempt(target, model, proto, systemPrompt, turns, scenario.temperature, scenario.max_tokens);
+        if (r.ok) {
+          const text = sanitizeAiText(r.text);
+          if (!text) {
+            lastError = "AI 响应为空";
+            continue;
+          }
+          // 备用模板调用成功时自动设为当前模板，后续请求直接走可用接口
+          if (target.id !== "default" && target.id !== activeId) {
+            await writeSetting(db, "ai_active_provider", target.id).catch(() => {});
+          }
+          return { ok: true, text, model, template: proto, provider: target.name };
+        }
+        lastError = r.error || lastError;
+        // 密钥/权限错误：换协议与换模型都无效，直接跳到下一个接口模板
+        if (r.status === 401 || r.status === 403) {
+          skipTarget = true;
+          break;
+        }
+        // 显式指定协议模板时不再尝试其他协议
+        if (target.template !== "auto") break;
+        // 429 额度/限流：换协议格式无意义，直接换下一个模型或接口
+        if (r.status === 429) break;
       }
-      const data = (await resp.json()) as { choices?: { message?: { content?: string } }[] };
-      const text = sanitizeAiText(data.choices?.[0]?.message?.content || "");
-      if (!text) {
-        lastError = "AI 响应为空";
-        continue;
-      }
-      // 备用模板调用成功时自动设为当前模板，后续请求直接走可用接口
-      if (candidate.id !== "default" && candidate.id !== activeId) {
-        await writeSetting(db, "ai_active_provider", candidate.id).catch(() => {});
-      }
-      return { ok: true, text, model };
-    } catch (e) {
-      lastError = e instanceof Error && e.name === "TimeoutError" ? "AI 请求超时" : e instanceof Error ? e.message : "AI 请求失败";
     }
   }
-  return { ok: false, text: "", message: `AI 服务不可用（已自动尝试 ${Math.min(candidates.length, 4)} 个接口）：${lastError}` };
+  return {
+    ok: false,
+    text: "",
+    message: `AI 服务不可用（已自动尝试 ${attemptCount} 次接口/模型组合）：${lastError}`,
+  };
 }
 
-// —— AI 接口模板（多供应商一键切换） ——
+// —— AI 接口模板（多供应商、多模型、多协议模板） ——
 
 export interface AiProvider {
   id: string;
   name: string;
   base_url: string;
   model: string;
+  models: string[];
   api_key: string;
+  template: AiApiTemplate;
+  enabled: boolean;
 }
 
 function maskKey(key: string): string {
@@ -361,8 +446,24 @@ async function readProviders(db: D1Database): Promise<AiProvider[]> {
   const row = await db.prepare("SELECT value FROM site_settings WHERE key = 'ai_providers'").first<{ value: string }>();
   if (!row?.value) return [];
   try {
-    const list = JSON.parse(row.value) as AiProvider[];
-    return Array.isArray(list) ? list : [];
+    const list = JSON.parse(row.value) as Partial<AiProvider>[];
+    if (!Array.isArray(list)) return [];
+    return list
+      .filter((p) => p && typeof p.id === "string")
+      .map((p) => {
+        const model = str(p.model, 120).trim();
+        const models = normalizeModelList(p.models, model, 30);
+        return {
+          id: str(p.id, 64),
+          name: str(p.name, 60) || str(p.id, 64),
+          base_url: str(p.base_url, 300).replace(/\/+$/, ""),
+          model: model || models[0] || "",
+          models: models.length ? models : model ? [model] : [],
+          api_key: str(p.api_key, 300),
+          template: normalizeTemplate(p.template),
+          enabled: p.enabled !== false,
+        };
+      });
   } catch {
     return [];
   }
@@ -396,73 +497,111 @@ app.get("/admin/providers", async (c) => {
 app.post("/admin/providers/save", async (c) => {
   const body = await c.req.json().catch(() => ({}));
   const incoming = Array.isArray(body.providers) ? body.providers : [];
-  if (incoming.length > 20) return fail("模板最多 20 个");
+  if (incoming.length > 30) return fail("模板最多 30 个");
   const old = await readProviders(c.env.DB);
   const providers: AiProvider[] = [];
+  const seenIds = new Set<string>();
   for (const p of incoming) {
-    const id = str(p.id, 64);
-    const name = str(p.name, 60);
-    const base_url = str(p.base_url, 300).replace(/\/$/, "");
-    const model = str(p.model, 120);
-    const rawKey = str(p.api_key, 300);
+    const id = str(p.id, 64).trim();
+    const name = str(p.name, 60).trim();
+    const base_url = str(p.base_url, 300).replace(/\/+$/, "");
+    const rawKey = str(p.api_key, 300).trim();
     if (!id || !name) return fail("模板缺少 ID 或名称");
+    if (seenIds.has(id)) return fail(`模板 ID 重复：${name}`);
+    seenIds.add(id);
+    const urlErr = validateUpstreamBaseUrl(base_url);
+    if (urlErr) return fail(`模板「${name}」：${urlErr}`);
+    const model = str(p.model, 120).trim();
+    const models = normalizeModelList(p.models, model, 30);
+    const finalModel = model || models[0] || "gpt-4o-mini";
+    if (!models.includes(finalModel)) models.unshift(finalModel);
     const prev = old.find((o) => o.id === id);
     const keepKey = !rawKey || rawKey.includes("••••") ? prev?.api_key ?? "" : rawKey;
-    providers.push({ id, name, base_url, model, api_key: keepKey });
+    providers.push({
+      id,
+      name,
+      base_url,
+      model: finalModel,
+      models: models.slice(0, 30),
+      api_key: keepKey,
+      template: normalizeTemplate(p.template),
+      enabled: p.enabled !== false,
+    });
   }
   await writeSetting(c.env.DB, "ai_providers", JSON.stringify(providers));
   return ok({ providers: providers.map((p) => ({ ...p, api_key: maskKey(p.api_key) })) });
 });
 
-/** 一键切换当前使用的模板 */
+/** 一键切换当前使用的模板；可同时指定默认模型 */
 app.post("/admin/providers/activate", async (c) => {
   const body = await c.req.json().catch(() => ({}));
   const id = str(body.id, 64);
+  const model = str(body.model, 120).trim();
   const providers = await readProviders(c.env.DB);
-  if (!providers.some((p) => p.id === id)) return fail("模板不存在");
+  const target = providers.find((p) => p.id === id);
+  if (!target) return fail("模板不存在");
+  if (model) {
+    const models = normalizeModelList(target.models, model, 30);
+    target.model = model;
+    target.models = models.includes(model) ? models : [model, ...models];
+    await writeSetting(c.env.DB, "ai_providers", JSON.stringify(providers));
+  }
   await writeSetting(c.env.DB, "ai_active_provider", id);
-  return ok({ active_id: id });
+  return ok({ active_id: id, model: target.model });
 });
 
-/** 单模板连通性探测：最小补全请求，返回耗时与可读结果 */
-async function probeProvider(p: AiProvider): Promise<{ id: string; name: string; ok: boolean; ms: number; message: string }> {
+/** 单模板连通性探测：最小补全请求（自动匹配协议模板与模型） */
+async function probeTarget(p: AiTarget): Promise<{ id: string; name: string; ok: boolean; ms: number; message: string; model?: string }> {
   const name = p.name || p.id;
   if (!p.api_key) return { id: p.id, name, ok: false, ms: 0, message: "未配置 API 密钥" };
   const baseUrl = p.base_url || "https://api.openai.com/v1";
   const model = p.model || "gpt-4o-mini";
   const started = Date.now();
-  try {
-    const resp = await fetch(chatUrl(baseUrl), {
-      method: "POST",
-      headers: { "Content-Type": "application/json", Authorization: `Bearer ${p.api_key}` },
-      body: JSON.stringify({
-        model,
-        max_tokens: 4,
-        messages: [{ role: "user", content: "hi" }],
-      }),
-      signal: AbortSignal.timeout(12_000),
-    });
-    const ms = Date.now() - started;
-    if (!resp.ok) {
-      return { id: p.id, name, ok: false, ms, message: await upstreamError(resp) };
+  const protocols = resolveTemplateOrder(baseUrl, model, p.template);
+  let lastErr = "连接失败";
+  for (const proto of protocols) {
+    const r = await runChatAttempt(
+      { ...p, base_url: baseUrl },
+      model,
+      proto,
+      "你是连通性测试助手。",
+      [{ role: "user", content: "请只回复两个字：正常" }],
+      0,
+      16,
+      12_000,
+    );
+    if (r.ok && r.text.trim()) {
+      const ms = Date.now() - started;
+      return { id: p.id, name, ok: true, ms, model, message: `连接正常（${ms}ms，模型 ${model}）` };
     }
-    const data = (await resp.json()) as { choices?: unknown[] };
-    if (!data.choices?.length) return { id: p.id, name, ok: false, ms, message: "响应异常：无 choices" };
-    return { id: p.id, name, ok: true, ms, message: `连接正常（${ms}ms，模型 ${model}）` };
-  } catch (e) {
-    const ms = Date.now() - started;
-    return { id: p.id, name, ok: false, ms, message: e instanceof Error ? e.message : "连接失败" };
+    lastErr = r.error || (r.ok ? "响应为空" : "连接失败");
+    if (r.status === 401 || r.status === 403 || r.status === 429) break;
+    if (p.template !== "auto") break;
   }
+  return { id: p.id, name, ok: false, ms: Date.now() - started, message: lastErr };
 }
 
-/** 一键体检：并发探测全部模板；当前模板不可用时自动切到第一个可用模板 */
+function providerToTarget(p: AiProvider): AiTarget {
+  return {
+    id: p.id,
+    name: p.name,
+    base_url: p.base_url,
+    model: p.model,
+    models: p.models,
+    api_key: p.api_key,
+    template: p.template,
+  };
+}
+
+/** 一键体检：并发探测启用的模板；当前模板不可用时自动切到第一个可用模板 */
 app.post("/admin/providers/health", async (c) => {
-  const [providers, activeRow] = await Promise.all([
+  const [allProviders, activeRow] = await Promise.all([
     readProviders(c.env.DB),
     c.env.DB.prepare("SELECT value FROM site_settings WHERE key = 'ai_active_provider'").first<{ value: string }>(),
   ]);
+  const providers = allProviders.filter((p) => p.enabled);
   if (!providers.length) return ok({ results: [], active_id: activeRow?.value ?? "", switched_to: "" });
-  const results = await Promise.all(providers.map((p) => probeProvider(p)));
+  const results = await Promise.all(providers.map((p) => probeTarget(providerToTarget(p))));
   const activeId = activeRow?.value ?? "";
   const current = results.find((r) => r.id === activeId);
   const firstOk = results.find((r) => r.ok);
@@ -474,21 +613,217 @@ app.post("/admin/providers/health", async (c) => {
   return ok({ results, active_id: switchedTo || activeId, switched_to: switchedTo });
 });
 
-/** 连通性测试：向模板端点发一次最小补全请求 */
+/** 解析后台「测试 / 拉模型 / 测速」请求中的目标配置（支持已保存模板或未保存表单草稿） */
+async function resolveDraftTarget(
+  db: D1Database,
+  env: AppEnv["Bindings"],
+  body: Record<string, unknown>,
+): Promise<AiTarget> {
+  const id = str(body.id, 64);
+  const savedList = await readProviders(db);
+  const saved = id ? savedList.find((p) => p.id === id) : undefined;
+  const src = (body.provider && typeof body.provider === "object" ? body.provider : body) as Record<string, unknown>;
+
+  let apiKey = str(src.api_key, 300).trim();
+  if (!apiKey || apiKey.includes("••••") || apiKey === "已配置") {
+    apiKey = saved?.api_key ?? "";
+  }
+  if (!apiKey && body.scope === "global") {
+    const g = await loadAiConfig(db, env);
+    apiKey = g.api_key;
+  }
+
+  const model = str(src.model, 120).trim() || saved?.model || "gpt-4o-mini";
+  const rawModels = Array.isArray(src.models) ? src.models : saved?.models;
+  return {
+    id: saved?.id || "draft",
+    name: str(src.name, 60).trim() || saved?.name || "未保存草稿",
+    base_url: str(src.base_url, 300).trim().replace(/\/+$/, "") || saved?.base_url || "https://api.openai.com/v1",
+    model,
+    models: normalizeModelList(rawModels, model, 30),
+    api_key: apiKey,
+    template: normalizeTemplate(src.template ?? saved?.template ?? "auto"),
+  };
+}
+
+/** 拉取上游模型列表 */
+app.post("/admin/providers/pull-models", async (c) => {
+  const body = (await c.req.json().catch(() => ({}))) as Record<string, unknown>;
+  const target = await resolveDraftTarget(c.env.DB, c.env, body);
+  const urlErr = validateUpstreamBaseUrl(target.base_url);
+  if (urlErr) return fail(urlErr);
+  if (!target.api_key && target.template !== "openai") return fail("请先填写 API 密钥再拉取模型");
+  try {
+    const { models, templateUsed } = await fetchUpstreamModels({
+      baseUrl: target.base_url,
+      apiKey: target.api_key,
+      template: target.template,
+    });
+    return ok({ models, count: models.length, template_used: templateUsed });
+  } catch (e) {
+    return fail(`拉取模型失败：${e instanceof Error ? e.message : "上游请求失败"}`, 502);
+  }
+});
+
+/** 单模型流式测速：测量首 token 延迟（TTFT）与生成速度（t/s），不支持流时回退非流式计时 */
+app.post("/admin/providers/speedtest", async (c) => {
+  const body = (await c.req.json().catch(() => ({}))) as Record<string, unknown>;
+  const target = await resolveDraftTarget(c.env.DB, c.env, body);
+  const urlErr = validateUpstreamBaseUrl(target.base_url);
+  if (urlErr) return fail(urlErr);
+  if (!target.api_key) return ok({ ok: false, model: target.model, tps: 0, message: "未配置 API 密钥，无法测速" });
+  const model = str(body.model, 120).trim() || target.model || "gpt-4o-mini";
+  const protocols = resolveTemplateOrder(target.base_url, model, target.template);
+  const startedAll = Date.now();
+  let lastErr = "测速失败";
+
+  for (const proto of protocols) {
+    const spec = buildChatRequest({
+      baseUrl: target.base_url,
+      apiKey: target.api_key,
+      model,
+      template: proto,
+      systemPrompt: "你是测试助手，直接输出正文，不要署名。",
+      messages: [{ role: "user", content: "请用中文简要介绍 Minecraft 生存玩法的三点入门建议，输出约 120 字连贯段落。" }],
+      temperature: 0.7,
+      maxTokens: 240,
+      stream: true,
+    });
+
+    const started = Date.now();
+    try {
+      const resp = await fetch(spec.url, {
+        method: "POST",
+        headers: spec.headers,
+        body: JSON.stringify(spec.body),
+        signal: AbortSignal.timeout(45_000),
+      });
+      if (!resp.ok) {
+        lastErr = await describeUpstreamError(resp);
+        if (target.template !== "auto" || resp.status === 401 || resp.status === 403 || resp.status === 429) break;
+        continue;
+      }
+      const ct = resp.headers.get("content-type") || "";
+      if (ct.includes("text/event-stream") || ct.includes("stream") || (resp.body && !ct.includes("application/json"))) {
+        const out = await readChatStream(resp, proto);
+        const totalMs = Date.now() - started;
+        if (!out.text.trim()) {
+          lastErr = "流式响应无文本内容";
+          continue;
+        }
+        const firstAt = out.firstTokenAt ?? started + totalMs;
+        const lastAt = out.lastTokenAt ?? firstAt;
+        // 若上游把流式响应一次性整块下发（非真流式），genWindow 极小，回退用总耗时计算平均速率
+        const ttftMs = Math.max(0, firstAt - started);
+        const realWindow = lastAt - firstAt;
+        const isTrueStream = realWindow >= 80 && totalMs - ttftMs >= 80;
+        const genMs = isTrueStream ? realWindow : totalMs;
+        const tokens = out.outputTokens && out.outputTokens > 0 ? out.outputTokens : estimateTokens(out.text);
+        const tps = Math.round((tokens / Math.max(genMs / 1000, 0.01)) * 10) / 10;
+        return ok({
+          ok: true,
+          model,
+          template_used: proto,
+          tps,
+          ttft_ms: ttftMs,
+          total_ms: totalMs,
+          tokens,
+          estimated: !(out.outputTokens && out.outputTokens > 0) || !isTrueStream,
+          streamed: true,
+          preview: out.text.slice(0, 100).replace(/\s+/g, " ").trim(),
+          message: `测速成功：${tps} t/s`,
+        });
+      }
+      // 上游忽略 stream:true 返回普通 JSON：按非流式总耗时计算平均输出速率
+      const json = await resp.json();
+      const parsed = parseChatResponse(json, proto);
+      const totalMs = Date.now() - started;
+      if (!parsed.text.trim()) {
+        lastErr = "响应无文本内容";
+        continue;
+      }
+      const tokens = parsed.outputTokens && parsed.outputTokens > 0 ? parsed.outputTokens : estimateTokens(parsed.text);
+      const tps = Math.round((tokens / Math.max(totalMs / 1000, 0.01)) * 10) / 10;
+      return ok({
+        ok: true,
+        model,
+        template_used: proto,
+        tps,
+        ttft_ms: totalMs,
+        total_ms: totalMs,
+        tokens,
+        estimated: true,
+        streamed: false,
+        preview: parsed.text.slice(0, 100).replace(/\s+/g, " ").trim(),
+        message: `测速成功（非流式）：${tps} t/s`,
+      });
+    } catch (e) {
+      lastErr = e instanceof Error && e.name === "TimeoutError" ? "测速请求超时（45s）" : e instanceof Error ? e.message : "测速失败";
+      if (target.template !== "auto") break;
+    }
+  }
+
+  return ok({
+    ok: false,
+    model,
+    tps: 0,
+    ttft_ms: 0,
+    total_ms: Date.now() - startedAll,
+    tokens: 0,
+    message: lastErr,
+  });
+});
+
+/** 连通性测试：支持已保存模板 id 或未保存草稿 */
 app.post("/admin/providers/test", async (c) => {
   const body = await c.req.json().catch(() => ({}));
-  const id = str(body.id, 64);
-  const providers = await readProviders(c.env.DB);
-  const p = providers.find((x) => x.id === id);
-  if (!p) return fail("模板不存在");
-  const result = await probeProvider(p);
+  const target = await resolveDraftTarget(c.env.DB, c.env, body);
+  const urlErr = validateUpstreamBaseUrl(target.base_url);
+  if (urlErr) return fail(urlErr);
+  const result = await probeTarget(target);
   return ok(result);
 });
 
 // 每用户每日默认限额（可在后台调整，启用 AI 后同样生效）
 const DAILY_LIMIT_DISABLED = 5;
 
-// 发送消息（OpenAI 兼容；未配置时返回固定占位回复）
+/** 汇总当前已配置可用密钥的模型列表（脱敏，供玩家前端下拉选择） */
+async function collectPublicModels(db: D1Database, env: AppEnv["Bindings"]) {
+  const cfg = await loadAiConfig(db, env);
+  const providers = (await readProviders(db)).filter((p) => p.enabled && p.api_key);
+  const [activeRow] = await Promise.all([
+    db.prepare("SELECT value FROM site_settings WHERE key = 'ai_active_provider'").first<{ value: string }>(),
+  ]);
+  const activeId = activeRow?.value || "";
+  const orderedProviders = [...providers].sort((a, b) => (a.id === activeId ? -1 : b.id === activeId ? 1 : 0));
+  const out: { model: string; label: string; provider_name: string; is_default: boolean }[] = [];
+  const seen = new Set<string>();
+  const push = (m: string, providerName: string, isDefault: boolean) => {
+    const model = m.trim();
+    if (!model || seen.has(model) || out.length >= 30) return;
+    seen.add(model);
+    out.push({ model, label: model, provider_name: providerName, is_default: isDefault });
+  };
+  const activeP = orderedProviders[0];
+  const defaultModel = activeP?.model || cfg.model;
+  for (const p of orderedProviders) {
+    for (const m of p.models.length ? p.models : [p.model]) push(m, p.name, m === defaultModel);
+  }
+  if (cfg.api_key) {
+    for (const m of cfg.models) push(m, "全局默认接口", m === defaultModel);
+  }
+  if (defaultModel && !out.some((x) => x.model === defaultModel)) push(defaultModel, activeP?.name || "默认接口", true);
+  if (!out.some((x) => x.is_default) && out[0]) out[0].is_default = true;
+  return { cfg, items: out, defaultModel: defaultModel || out[0]?.model || "" };
+}
+
+// 玩家可选模型列表（只暴露模型名与所属模板名，不暴露地址与密钥）
+app.get("/models", requireAuth, async (c) => {
+  const { cfg, items, defaultModel } = await collectPublicModels(c.env.DB, c.env);
+  return ok({ models: items, default_model: defaultModel, ai_enabled: cfg.enabled });
+});
+
+// 发送消息（支持多接口模板自动切换、多模型指定；未配置时返回固定占位回复）
 app.post("/chat", requireAuth, async (c) => {
   const user = c.get("user")!;
   const body = await c.req.json().catch(() => ({}));
@@ -496,6 +831,14 @@ app.post("/chat", requireAuth, async (c) => {
   if (!content) return fail("消息不能为空");
 
   const aiCfg = await loadAiConfig(c.env.DB, c.env);
+  const chosenModel = str(body.model, 120).trim();
+  if (aiCfg.enabled && chosenModel) {
+    const pub = await collectPublicModels(c.env.DB, c.env);
+    if (pub.items.length && !pub.items.some((x) => x.model === chosenModel)) {
+      return fail("所选模型不在后台可用模型列表中", 400);
+    }
+  }
+  let usedModel = chosenModel || aiCfg.model;
 
   // 每用户每日限额（启用 AI 后同样生效，避免单个账号刷爆上游额度）。
   // 用原子 upsert 预留额度：并发请求不会同时通过“先查后加”的检查。
@@ -549,8 +892,10 @@ app.post("/chat", requireAuth, async (c) => {
       c.env,
       "chat",
       history.map((m) => ({ role: m.role, content: m.content })),
+      { model: chosenModel || undefined },
     );
     if (!result.ok) return fail(result.message || "AI 服务异常", 502);
+    usedModel = result.model || chosenModel || aiCfg.model;
     reply = sanitizeAiText(result.text);
   } else {
     reply =
@@ -565,7 +910,7 @@ app.post("/chat", requireAuth, async (c) => {
     "INSERT INTO ai_conversation_messages (conversation_id, role, content) VALUES (?, 'assistant', ?)",
   ).bind(convoId, reply).run();
 
-  return ok({ conversation_id: convoId, reply });
+  return ok({ conversation_id: convoId, reply, model: usedModel });
 });
 
 // 会话历史
@@ -624,14 +969,21 @@ app.get("/admin/config", async (c) => {
 app.post("/admin/config", async (c) => {
   const body = await c.req.json().catch(() => ({}));
   const current = await loadAiConfig(c.env.DB, c.env);
+  const base_url = str(body.base_url, 300).trim().replace(/\/+$/, "") || DEFAULT_AI.base_url;
+  const urlErr = validateUpstreamBaseUrl(base_url);
+  if (urlErr) return fail(urlErr);
+  const model = str(body.model, 120).trim() || DEFAULT_AI.model;
+  const models = normalizeModelList(Array.isArray(body.models) ? body.models : current.models, model, 30);
   const next: AiConfig = {
     ...current,
     enabled: body.enabled === true,
-    base_url: str(body.base_url, 200).trim() || DEFAULT_AI.base_url,
-    model: str(body.model, 100).trim() || DEFAULT_AI.model,
+    base_url,
+    model,
+    models: models.includes(model) ? models : [model, ...models].slice(0, 30),
+    template: normalizeTemplate(body.template ?? current.template),
     daily_limit: Math.min(1000, Math.max(1, Number(body.daily_limit) || 5)),
   };
-  if (typeof body.api_key === "string" && body.api_key.trim()) {
+  if (typeof body.api_key === "string" && body.api_key.trim() && !body.api_key.includes("••••") && body.api_key.trim() !== "已配置") {
     next.api_key = body.api_key.trim();
   }
   if (body.clear_key === true) next.api_key = "";
