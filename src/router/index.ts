@@ -1,3 +1,4 @@
+import { nextTick } from "vue";
 import { createRouter, createWebHistory } from "vue-router";
 import { applyRouteCss, prefetchRouteCss, type CssKind } from "@/lib/route-css";
 
@@ -100,10 +101,37 @@ const router = createRouter({
   },
 });
 
-router.afterEach((to) => {
+let firstNavigation = true;
+
+/**
+ * 页面切换后的内容入场：轻量淡入 + 6px 上移，只动 opacity / transform，可随时被打断。
+ * 用 Web Animations 补间，不依赖页面组件是否为单根节点。
+ */
+function playPageEnter(): void {
+  if (typeof window === "undefined") return;
+  if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  const host = document.querySelector<HTMLElement>(".front-main, .user-main, .main-content");
+  if (!host) return;
+  host.getAnimations().forEach((anim) => anim.cancel());
+  host.animate(
+    [
+      { opacity: 0, transform: "translateY(6px)" },
+      { opacity: 1, transform: "none" },
+    ],
+    { duration: 220, easing: "cubic-bezier(0.16, 1, 0.3, 1)" },
+  );
+}
+
+router.afterEach(async (to, from) => {
   document.title = to.meta.title ? `${to.meta.title} - Westworld西域之光` : "我的世界Westworld西域之光";
   applyRouteCss((to.meta.css as CssKind) || null);
   document.body.className = (to.meta.bodyClass as string) || "";
+  if (firstNavigation || to.path === from.path) {
+    firstNavigation = false;
+    return;
+  }
+  await nextTick();
+  playPageEnter();
 });
 
 /**

@@ -248,27 +248,30 @@ onMounted(() => {
   } catch {
     /* 缓存损坏，忽略 */
   }
-  void (async () => {
-    try {
-      const res = await fetch("/api/admin/settings");
-      const body = (await res.json()) as { code: number; data?: { key: string; value: string }[] };
-      if (body.code !== 0 || !Array.isArray(body.data)) return;
-      const row = body.data.find((s) => s.key === "admin_style");
-      if (!row?.value) return;
-      const parsed = JSON.parse(row.value) as AdminStyle;
-      adminStyle.value = parsed;
+  // 后台外观设置仅管理员可读，普通用户直接用本地缓存，避免 403 请求
+  if (props.userRole === "admin") {
+    void (async () => {
       try {
-        localStorage.setItem("admin_style_v1", row.value);
+        const res = await fetch("/api/admin/settings");
+        const body = (await res.json()) as { code: number; data?: { key: string; value: string }[] };
+        if (body.code !== 0 || !Array.isArray(body.data)) return;
+        const row = body.data.find((s) => s.key === "admin_style");
+        if (!row?.value) return;
+        const parsed = JSON.parse(row.value) as AdminStyle;
+        adminStyle.value = parsed;
+        try {
+          localStorage.setItem("admin_style_v1", row.value);
+        } catch {
+          /* 忽略 */
+        }
+        if (readCollapsed() === null && typeof parsed.sidebarCollapsed === "boolean" && window.innerWidth > 768) {
+          collapsed.value = parsed.sidebarCollapsed;
+        }
       } catch {
-        /* 忽略 */
+        /* 读取失败时保持缓存值 */
       }
-      if (readCollapsed() === null && typeof parsed.sidebarCollapsed === "boolean" && window.innerWidth > 768) {
-        collapsed.value = parsed.sidebarCollapsed;
-      }
-    } catch {
-      /* 读取失败时保持缓存值 */
-    }
-  })();
+    })();
+  }
   window.addEventListener("resize", onResize);
 });
 

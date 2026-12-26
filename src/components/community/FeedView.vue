@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { api } from "@/lib/api";
+import type { ModalOriginRect } from "@/lib/modal-scrim";
 import type { Me } from "@/stores/auth";
 import CommunityModal from "@/components/community/CommunityModal.vue";
 import {
@@ -78,6 +79,7 @@ const announcements = ref<Announcement[]>([]);
 const servers = ref<ServerInfo[] | null>(null);
 
 const detailId = ref<number | null>(null);
+const detailFrom = ref<ModalOriginRect | null>(null);
 const detail = ref<{ post: ForumPostDetail; replies: ForumReply[]; liked: boolean; bookmarked: boolean } | null>(null);
 const detailLoading = ref(false);
 const detailError = ref("");
@@ -247,7 +249,9 @@ onBeforeUnmount(() => {
   if (serverTimer) window.clearInterval(serverTimer);
 });
 
-async function openDetail(id: number) {
+async function openDetail(id: number, ev?: MouseEvent) {
+  const source = ev?.currentTarget as HTMLElement | null | undefined;
+  detailFrom.value = source ? source.getBoundingClientRect() : null;
   detailId.value = id;
   detail.value = null;
   detailError.value = "";
@@ -274,6 +278,7 @@ async function openDetail(id: number) {
 
 function closeDetail() {
   detailId.value = null;
+  detailFrom.value = null;
   detail.value = null;
   replyText.value = "";
   replyTo.value = null;
@@ -760,7 +765,7 @@ function onReplyImageChange(e: Event) {
           v-for="post in items"
           :key="post.id"
           :class="`${CARD} group flex w-full gap-3 p-4 text-left transition hover:border-emerald-400/25 hover:bg-white/[0.06]`"
-          @click="openDetail(post.id)"
+          @click="openDetail(post.id, $event)"
         >
           <Avatar :src="post.author_avatar" :name="post.author_name" :size="42" />
           <div class="min-w-0 flex-1">
@@ -968,6 +973,7 @@ function onReplyImageChange(e: Event) {
     <CommunityModal
       :open="detailId !== null"
       :on-close="closeDetail"
+      :from-rect="detailFrom"
       size="2xl"
       label="帖子详情"
     >
