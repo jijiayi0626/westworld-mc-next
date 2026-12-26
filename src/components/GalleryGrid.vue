@@ -105,11 +105,12 @@ function onFullLoad() {
       :label="lightbox?.desc || '图片预览'"
     >
       <template v-if="lightbox">
+        <!-- 关闭键固定在视口右上角（相对 dialog 的 padding 内侧） -->
         <button
           type="button"
-          class="absolute top-5 right-5 w-10 h-10 rounded-full bg-white/10 border border-white/20 text-white cursor-pointer flex items-center justify-center transition-colors hover:bg-white/25"
+          class="absolute top-4 right-4 md:top-5 md:right-5 z-10 w-10 h-10 rounded-full bg-white/10 border border-white/20 text-white cursor-pointer flex items-center justify-center transition-colors hover:bg-white/25"
           aria-label="关闭预览"
-          @click="closeLightbox"
+          @click.stop="closeLightbox"
         >
           <svg viewBox="0 0 24 24" width="20" height="20">
             <path
@@ -118,7 +119,7 @@ function onFullLoad() {
             />
           </svg>
         </button>
-        <figure class="max-w-full max-h-full flex flex-col gap-3">
+        <figure class="max-w-full max-h-full min-w-0 flex flex-col gap-3">
           <div class="relative flex items-center justify-center min-h-[200px]">
             <!-- 先显示缩略图，原图加载完成后淡入替换 -->
             <img
@@ -126,13 +127,13 @@ function onFullLoad() {
               :src="thumbUrl(lightbox.src, 1200)"
               alt=""
               aria-hidden="true"
-              class="absolute max-w-full max-h-[82vh] w-auto mx-auto object-contain rounded-xl blur-sm opacity-80"
+              class="absolute max-w-full max-h-[74vh] md:max-h-[82vh] w-auto mx-auto object-contain rounded-xl blur-sm opacity-80"
             />
             <img
               :src="lightbox.src"
               :alt="lightbox.desc"
               decoding="async"
-              class="relative max-w-full max-h-[82vh] w-auto mx-auto object-contain rounded-xl shadow-[0_30px_80px_rgba(0,0,0,0.7)] transition-opacity duration-300"
+              class="relative max-w-full max-h-[74vh] md:max-h-[82vh] w-auto mx-auto object-contain rounded-xl shadow-[0_30px_80px_rgba(0,0,0,0.7)] transition-opacity duration-300"
               :class="fullLoaded ? 'opacity-100' : 'opacity-0'"
               @load="onFullLoad"
             />

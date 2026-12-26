@@ -111,5 +111,13 @@ onBeforeUnmount(() => {
   display: flex;
   align-items: center;
   justify-content: center;
+  /* 安全边距：移动端图片不贴屏幕边缘，也为右上角绝对定位的关闭键留出空间 */
+  padding: 16px;
+  box-sizing: border-box;
+}
+@media (min-width: 768px) {
+  .wm-native-dialog[open] {
+    padding: 40px;
+  }
 }
 </style>

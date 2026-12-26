@@ -30,12 +30,12 @@ const THUMB_MIMES = new Set(["image/png", "image/jpeg", "image/webp"]);
 const thumbCache = new Map<string, Response>();
 
 type ImageTransform = { width?: number; height?: number };
+type ImageOutput = { format: "image/webp"; quality?: number };
+type ImageResult = { response(): Response };
 type ImagesBinding = {
-  input(stream: ReadableStream | ArrayBuffer | Uint8Array): {
+  input(stream: ReadableStream): {
     transform(opts: ImageTransform): {
-      output(opts: { format: string; quality?: number }): {
-        response(): Promise<Response>;
-      };
+      output(opts: ImageOutput): Promise<ImageResult>;
     };
   };
 };
@@ -79,15 +79,18 @@ app.get("/t/:width/*", async (c) => {
 
   // ③ 运行时按需变换（Images binding）一次生成后放内存缓存，后续请求不再重复变换
   // 没有绑定或原图不存在时直接回退原图，不阻断页面（头像/图标不会因此裂图）
-  if (!images) return c.redirect(`/static/${tail}`, 302);
+  if (!images) {
+    console.error("[thumb] IMAGES binding missing");
+    return c.redirect(`/static/${tail}`, 302);
+  }
   const obj = await c.env.ASSETS?.get(tail);
   if (!obj) return c.notFound();
   try {
-    const res = await images
+    const result = await images
       .input(obj.body as ReadableStream)
       .transform({ width })
-      .output({ format: "image/webp", quality: 72 })
-      .response();
+      .output({ format: "image/webp", quality: 72 });
+    const res = result.response();
     if (!res.ok || !res.body) return c.notFound();
     const out = new Response(res.body, {
       headers: {
@@ -100,8 +103,9 @@ app.get("/t/:width/*", async (c) => {
     if (thumbCache.size > 240) thumbCache.delete(thumbCache.keys().next().value as string);
     thumbCache.set(cacheKey, out.clone());
     return out;
-  } catch {
+  } catch (err) {
     // 变换失败（额度用尽/格式异常等）时退回原图，不阻断页面
+    console.error("[thumb] images transform failed:", err instanceof Error ? err.message : err);
     return c.redirect(`/static/${tail}`, 302);
   }
 });
