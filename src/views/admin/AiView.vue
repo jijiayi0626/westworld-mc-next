@@ -38,6 +38,7 @@ interface AiScenario {
 interface AiConfig {
   enabled: boolean;
   api_key: string;
+  api_key_tail?: string;
   base_url: string;
   model: string;
   models: string[];
@@ -112,11 +113,14 @@ const busy = ref(false);
 const cfg = ref<AiConfig | null>(null);
 const newKey = ref("");
 const clearKey = ref(false);
+const globalTestBusy = ref(false);
+const globalTestResult = ref<{ ok: boolean; message: string } | null>(null);
 
 // 接口模板
 const providers = ref<AiProvider[] | null>(null);
 const activeId = ref("");
 const editing = ref<AiProvider | null>(null);
+const editingKeyHint = ref("");
 const testResult = ref<Record<string, { ok: boolean; message: string }>>({});
 const draftTestResult = ref<{ ok: boolean; message: string } | null>(null);
 const draftTesting = ref(false);
@@ -179,6 +183,46 @@ onMounted(() => {
 });
 
 const total = computed(() => (list.value ?? []).reduce((a, u) => a + u.total_usage, 0));
+
+/** 当前生效的已启用接口模板（非空时聊天优先走该模板而非全局配置） */
+const activeProvider = computed(
+  () => (providers.value ?? []).find((p) => p.id === activeId.value && p.enabled) || null,
+);
+
+async function testGlobal() {
+  if (!cfg.value) return;
+  globalTestBusy.value = true;
+  globalTestResult.value = null;
+  try {
+    const d = await api<{ ok?: boolean; message: string }>("/ai/admin/providers/test", {
+      method: "POST",
+      body: JSON.stringify({
+        scope: "global",
+        base_url: cfg.value.base_url,
+        model: cfg.value.model,
+        models: cfg.value.models,
+        template: cfg.value.template,
+        api_key: newKey.value || undefined,
+      }),
+    });
+    globalTestResult.value = { ok: !!d.ok, message: d.message };
+  } catch (e) {
+    globalTestResult.value = { ok: false, message: e instanceof Error ? e.message : "测试失败" };
+  } finally {
+    globalTestBusy.value = false;
+  }
+}
+
+async function useGlobalAsActive() {
+  error.value = "";
+  try {
+    await api("/ai/admin/providers/activate", { method: "POST", body: JSON.stringify({ id: "" }) });
+    activeId.value = "";
+    success.value = "已设为优先使用全局 AI 配置（聊天仍会保留模板兜底故障转移）";
+  } catch (e) {
+    error.value = e instanceof Error ? e.message : "切换失败";
+  }
+}
 
 async function saveConfig() {
   if (!cfg.value) return;
@@ -428,6 +472,7 @@ async function saveProviders(next: AiProvider[], msg = "接口模板已保存") 
     });
     providers.value = d.providers;
     editing.value = null;
+    editingKeyHint.value = "";
     success.value = msg;
   } catch (e) {
     error.value = e instanceof Error ? e.message : "保存失败";
@@ -531,12 +576,15 @@ function newProvider(presetName?: string) {
     p.models = [p.model];
   }
   editing.value = p;
+  editingKeyHint.value = "";
   draftTestResult.value = null;
   pullOwner.value = "";
 }
 
 function editProvider(p: AiProvider) {
-  editing.value = JSON.parse(JSON.stringify({ ...p, api_key: p.api_key })) as AiProvider;
+  // 输入框留空展示：避免把脱敏串填进密码框造成误粘贴；后端对空密钥自动沿用已存密钥
+  editing.value = JSON.parse(JSON.stringify({ ...p, api_key: "" })) as AiProvider;
+  editingKeyHint.value = p.api_key || "";
   draftTestResult.value = null;
   pullOwner.value = "";
 }
@@ -629,10 +677,17 @@ async function testScenario(id: string) {
     <!-- AI 配置表单 -->
     <div class="bg-white border border-slate-200 rounded-[16px] shadow-[0_1px_2px_rgba(0,0,0,0.04)] mb-6 p-6">
       <div class="flex items-center justify-between mb-4">
-        <h3 class="text-[1.05rem] font-bold text-slate-800">全局 AI 配置（未添加接口模板时使用）</h3>
+        <h3 class="text-[1.05rem] font-bold text-slate-800">全局 AI 配置（全局兜底接口，可直接测试与使用）</h3>
       </div>
       <p v-if="cfg === null" class="text-slate-400 text-sm">加载配置中...</p>
       <div v-else class="flex flex-col gap-4">
+        <div
+          v-if="activeProvider"
+          class="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 rounded-[12px] bg-amber-50/80 border border-amber-200 text-[0.82rem] text-amber-800"
+        >
+          <span>当前聊天优先使用接口模板<b>「{{ activeProvider.name }}」</b>（模型 {{ activeProvider.model }}，密钥 {{ activeProvider.api_key }}）。若模板密钥失效会自动回退到下方全局配置。</span>
+          <button type="button" @click="useGlobalAsActive" class="px-2.5 py-1 rounded-lg bg-white border border-amber-300 text-amber-800 text-[0.78rem] font-medium hover:bg-amber-100 cursor-pointer">改为优先使用全局配置</button>
+        </div>
         <div class="flex items-center justify-between gap-3">
           <span class="text-[0.9rem] text-slate-600">启用 AI 功能总开关</span>
           <button
@@ -704,7 +759,7 @@ async function testScenario(id: string) {
           <div class="flex flex-col gap-2">
             <label class="text-slate-600 text-[0.85rem] font-medium">
               API 密钥
-              <span v-if="cfg.api_key" class="text-emerald-600 text-[0.78rem]">（{{ cfg.api_key }}，留空不改）</span>
+              <span v-if="cfg.api_key" class="text-emerald-600 text-[0.78rem]">（{{ cfg.api_key }}{{ cfg.api_key_tail ? `，尾号 ${cfg.api_key_tail}` : "" }}，留空不改）</span>
               <span v-else class="text-red-500 text-[0.78rem]">（未配置）</span>
             </label>
             <input
@@ -723,8 +778,10 @@ async function testScenario(id: string) {
         </div>
         <p v-if="clearKey" class="text-red-500 text-[0.8rem]">保存后将清除已配置的 API 密钥</p>
         <button v-if="cfg.api_key && !clearKey" type="button" @click="clearKey = true; newKey = ''" class="text-left text-[0.8rem] text-red-500 hover:text-red-600 cursor-pointer bg-transparent border-none">清除已保存的密钥</button>
-        <div class="flex items-center gap-3">
+        <div class="flex flex-wrap items-center gap-3">
           <button type="button" @click="saveConfig" :disabled="busy" class="px-6 py-2 rounded-[12px] bg-[color:var(--green,#10b981)] text-white text-[0.9rem] font-semibold hover:bg-[color:var(--green-dark,#059669)] transition-colors disabled:opacity-50 cursor-pointer">{{ busy ? "保存中..." : "保存 AI 设置" }}</button>
+          <button type="button" @click="testGlobal" :disabled="globalTestBusy" class="px-4 py-2 rounded-[12px] bg-white border border-slate-300 text-slate-700 text-[0.88rem] font-medium hover:bg-slate-50 disabled:opacity-50 cursor-pointer">{{ globalTestBusy ? "测试中..." : "测试连通（用当前输入的新 Key）" }}</button>
+          <span v-if="globalTestResult" class="text-[0.82rem]" :class="globalTestResult.ok ? 'text-emerald-600' : 'text-red-500'">{{ globalTestResult.message }}</span>
         </div>
       </div>
     </div>
@@ -832,8 +889,8 @@ async function testScenario(id: string) {
             <input v-model="editing.base_url" class="w-full bg-white border border-slate-200 rounded-[10px] px-3 py-2 text-[0.88rem] font-mono focus:outline-none focus:border-emerald-500" placeholder="https://api.openai.com/v1" />
           </div>
           <div class="flex flex-col gap-1.5">
-            <label class="text-slate-600 text-[0.82rem] font-medium">API 密钥 <span v-if="editing.api_key" class="text-emerald-600 text-[0.76rem]">（已保存/脱敏时留空不改）</span></label>
-            <input type="password" v-model="editing.api_key" class="w-full bg-white border border-slate-200 rounded-[10px] px-3 py-2 text-[0.88rem] focus:outline-none focus:border-emerald-500" placeholder="sk-..." autocomplete="new-password" />
+            <label class="text-slate-600 text-[0.82rem] font-medium">API 密钥 <span v-if="editingKeyHint" class="text-emerald-600 text-[0.76rem]">（已保存 {{ editingKeyHint }}，留空不改，粘贴新 Key 可更换）</span></label>
+            <input type="password" v-model="editing.api_key" class="w-full bg-white border border-slate-200 rounded-[10px] px-3 py-2 text-[0.88rem] focus:outline-none focus:border-emerald-500" :placeholder="editingKeyHint ? '留空沿用已保存密钥，或粘贴新密钥' : 'sk-...'" autocomplete="new-password" />
           </div>
         </div>
 
@@ -890,7 +947,7 @@ async function testScenario(id: string) {
           </button>
           <button
             type="button"
-            :disabled="draftTesting || !editing.api_key"
+            :disabled="draftTesting || (!editing.api_key && !editingKeyHint)"
             @click="testDraft"
             class="px-4 py-2 rounded-[10px] bg-white border border-slate-200 text-slate-700 text-[0.85rem] hover:bg-slate-50 disabled:opacity-50 cursor-pointer"
           >{{ draftTesting ? "测试中..." : "测试连通" }}</button>

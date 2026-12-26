@@ -41,9 +41,9 @@ const DEFAULT_AI: AiConfig = {
   daily_limit: 5,
 };
 
-/** 读取 AI 配置：优先数据库 site_settings.ai_config，回退环境变量；
- *  若配置了多接口模板（ai_providers）且选中了当前模板（ai_active_provider），则用模板的端点/模型/密钥/协议覆盖。 */
-export async function loadAiConfig(db: D1Database, env: AppEnv["Bindings"]): Promise<AiConfig> {
+/** 读取纯全局 AI 配置（site_settings.ai_config，不受当前选中模板覆盖）。
+ *  用于全局设置表单的读取/保存、全局草稿测试与 aiComplete 的全局候选，避免模板值反向污染全局配置。 */
+export async function loadRawAiConfig(db: D1Database, env: AppEnv["Bindings"]): Promise<AiConfig> {
   const row = await db.prepare("SELECT value FROM site_settings WHERE key = 'ai_config'").first<{ value: string }>();
   let cfg: AiConfig = { ...DEFAULT_AI };
   if (row) {
@@ -64,8 +64,13 @@ export async function loadAiConfig(db: D1Database, env: AppEnv["Bindings"]): Pro
   cfg.model = str(cfg.model, 120).trim() || DEFAULT_AI.model;
   cfg.models = normalizeModelList(cfg.models, cfg.model, 20);
   cfg.template = normalizeTemplate(cfg.template);
+  return cfg;
+}
 
-  // 多接口模板：当前选中的模板优先级最高
+/** 读取当前生效的 AI 配置：全局配置基础上，若选中了当前接口模板（ai_active_provider），用模板的端点/模型/密钥/协议覆盖。
+ *  注意：不要把这个返回值写回 ai_config，写全局配置请用 loadRawAiConfig。 */
+export async function loadAiConfig(db: D1Database, env: AppEnv["Bindings"]): Promise<AiConfig> {
+  const cfg = await loadRawAiConfig(db, env);
   try {
     const [activeRow, listRow] = await Promise.all([
       db.prepare("SELECT value FROM site_settings WHERE key = 'ai_active_provider'").first<{ value: string }>(),
@@ -86,6 +91,11 @@ export async function loadAiConfig(db: D1Database, env: AppEnv["Bindings"]): Pro
     /* 模板配置损坏时按通用配置走 */
   }
   return cfg;
+}
+
+/** 密钥尾号提示，便于用户识别失败请求到底用了哪一把 Key */
+function keyTail(key: string): string {
+  return key ? key.slice(-4) : "空";
 }
 
 // —— 多场景 AI ——
@@ -174,8 +184,10 @@ const PERSONA_PAREN_RE = new RegExp(`[（(]\\s*(?:${PERSONA_ALT})\\s*[）)]`, "g
 /** 清理整行署名、行尾落款、行首名字、括号署名与“我是 xxx” */
 export function sanitizeAiText(input: string): string {
   if (!input) return input;
+  // 部分中转网关会在回复正文前注入一行 "TITLE: xxx" 标题，予以剥离
+  const withoutTitle = input.replace(/\r\n/g, "\n").replace(/^\s*TITLE:[^\n]*(?:\n{2,}|\n|$)/i, "");
   const kept: string[] = [];
-  for (const line of input.replace(/\r\n/g, "\n").split("\n")) {
+  for (const line of withoutTitle.split("\n")) {
     const trimmed = line.trim();
     if (trimmed && PERSONA_ONLY_RE.test(trimmed)) continue;
     kept.push(
@@ -253,20 +265,20 @@ async function runChatAttempt(
   turns: { role: string; content: string }[],
   temperature: number,
   maxTokens: number,
-  timeoutMs = 30_000,
-): Promise<{ ok: boolean; text: string; status: number; error: string }> {
-  const spec = buildChatRequest({
-    baseUrl: target.base_url,
-    apiKey: target.api_key,
-    model,
-    template: concrete,
-    systemPrompt,
-    messages: turns,
-    temperature,
-    maxTokens,
-    stream: false,
-  });
-  try {
+  timeoutMs = 45_000,
+): Promise<{ ok: boolean; text: string; outputTokens: number | null; status: number; error: string }> {
+  const doFetch = async (budget: number) => {
+    const spec = buildChatRequest({
+      baseUrl: target.base_url,
+      apiKey: target.api_key,
+      model,
+      template: concrete,
+      systemPrompt,
+      messages: turns,
+      temperature,
+      maxTokens: budget,
+      stream: false,
+    });
     const resp = await fetch(spec.url, {
       method: "POST",
       headers: spec.headers,
@@ -274,14 +286,31 @@ async function runChatAttempt(
       signal: AbortSignal.timeout(timeoutMs),
     });
     if (!resp.ok) {
-      return { ok: false, text: "", status: resp.status, error: await describeUpstreamError(resp) };
+      return { ok: false as const, text: "", outputTokens: null, status: resp.status, error: await describeUpstreamError(resp) };
     }
     const data = await resp.json();
     const parsed = parseChatResponse(data, concrete);
-    return { ok: true, text: parsed.text, status: 200, error: "" };
+    return {
+      ok: true as const,
+      text: parsed.text,
+      outputTokens: parsed.outputTokens,
+      finishReason: parsed.finishReason,
+      reasoning: parsed.reasoning,
+      budget,
+      status: 200,
+      error: "",
+    };
+  };
+  try {
+    let r = await doFetch(maxTokens);
+    // 推理模型可能把首轮 token 预算全部耗在思考上导致正文为空：自动放大预算重试一次
+    if (r.ok && !r.text.trim() && (r.finishReason === "length" || r.finishReason === "max_tokens") && maxTokens < 2048) {
+      r = await doFetch(Math.min(4096, maxTokens * 4));
+    }
+    return r;
   } catch (e) {
     const msg = e instanceof Error && e.name === "TimeoutError" ? "AI 请求超时" : e instanceof Error ? e.message : "AI 请求失败";
-    return { ok: false, text: "", status: 0, error: msg };
+    return { ok: false, text: "", outputTokens: null, status: 0, error: msg };
   }
 }
 
@@ -297,7 +326,7 @@ export async function aiComplete(
   messages: { role: string; content: string }[],
   options?: { force?: boolean; model?: string },
 ): Promise<AiCompleteResult> {
-  const cfg = await loadAiConfig(db, env);
+  const cfg = await loadRawAiConfig(db, env);
   if (!cfg.enabled && !options?.force) {
     return { ok: false, text: "", message: "AI 功能未启用，请先在「AI 管理」中开启总开关" };
   }
@@ -331,7 +360,11 @@ export async function aiComplete(
       template: activeProvider.template,
     });
   }
-  if (cfg.api_key && !targets.some((t) => t.id === "default" && t.api_key === cfg.api_key && t.base_url === cfg.base_url)) {
+  const normBase = (u: string) => u.trim().replace(/\/+$/, "");
+  if (
+    cfg.api_key &&
+    !targets.some((t) => normBase(t.base_url) === normBase(cfg.base_url) && t.api_key === cfg.api_key)
+  ) {
     targets.push({
       id: "default",
       name: "全局默认接口",
@@ -378,6 +411,8 @@ export async function aiComplete(
     .filter((m) => m.content);
 
   let lastError = "AI 请求失败";
+  let activeError = "";
+  const targetErrors: string[] = [];
   let attemptCount = 0;
   const MAX_ATTEMPTS = 10; // 上限防止极端多模型×多协议拖垮请求
 
@@ -395,6 +430,7 @@ export async function aiComplete(
           const text = sanitizeAiText(r.text);
           if (!text) {
             lastError = "AI 响应为空";
+            if (target.id === activeId) activeError = `${target.name}（${model}）：AI 响应为空`;
             continue;
           }
           // 备用模板调用成功时自动设为当前模板，后续请求直接走可用接口
@@ -404,6 +440,9 @@ export async function aiComplete(
           return { ok: true, text, model, template: proto, provider: target.name };
         }
         lastError = r.error || lastError;
+        const sourceLabel = `${target.name}（模型 ${model}，密钥尾号 ${keyTail(target.api_key)}）：${lastError}`;
+        targetErrors.push(sourceLabel);
+        if (target.id === activeId || (target.id === "default" && !activeId)) activeError = sourceLabel;
         // 密钥/权限错误：换协议与换模型都无效，直接跳到下一个接口模板
         if (r.status === 401 || r.status === 403) {
           skipTarget = true;
@@ -416,10 +455,14 @@ export async function aiComplete(
       }
     }
   }
+  // 优先展示当前使用接口的失败原因（附带接口名、模型与密钥尾号），再附其他候选摘要，避免被无关候选的错误掩盖
+  const summary = [...new Set([activeError, ...targetErrors].filter(Boolean))].slice(0, 3);
   return {
     ok: false,
     text: "",
-    message: `AI 服务不可用（已自动尝试 ${attemptCount} 次接口/模型组合）：${lastError}`,
+    message: summary.length
+      ? `AI 服务不可用（已自动尝试 ${attemptCount} 次接口/模型组合）：${summary.join("；")}`
+      : `AI 服务不可用（已自动尝试 ${attemptCount} 次接口/模型组合）：${lastError}`,
   };
 }
 
@@ -532,11 +575,16 @@ app.post("/admin/providers/save", async (c) => {
   return ok({ providers: providers.map((p) => ({ ...p, api_key: maskKey(p.api_key) })) });
 });
 
-/** 一键切换当前使用的模板；可同时指定默认模型 */
+/** 一键切换当前使用的模板（id 传空字符串或 "__global__" 表示切回全局默认配置）；可同时指定默认模型 */
 app.post("/admin/providers/activate", async (c) => {
   const body = await c.req.json().catch(() => ({}));
-  const id = str(body.id, 64);
+  const id = str(body.id, 64).trim();
   const model = str(body.model, 120).trim();
+  if (!id || id === "__global__") {
+    await writeSetting(c.env.DB, "ai_active_provider", "");
+    const g = await loadRawAiConfig(c.env.DB, c.env);
+    return ok({ active_id: "", model: g.model });
+  }
   const providers = await readProviders(c.env.DB);
   const target = providers.find((p) => p.id === id);
   if (!target) return fail("模板不存在");
@@ -550,35 +598,55 @@ app.post("/admin/providers/activate", async (c) => {
   return ok({ active_id: id, model: target.model });
 });
 
-/** 单模板连通性探测：最小补全请求（自动匹配协议模板与模型） */
+/** 单模板连通性探测：给推理模型足够思考预算；默认模型不可用（404/超时/5xx）时自动尝试备选模型前 3 个 */
 async function probeTarget(p: AiTarget): Promise<{ id: string; name: string; ok: boolean; ms: number; message: string; model?: string }> {
   const name = p.name || p.id;
   if (!p.api_key) return { id: p.id, name, ok: false, ms: 0, message: "未配置 API 密钥" };
   const baseUrl = p.base_url || "https://api.openai.com/v1";
-  const model = p.model || "gpt-4o-mini";
+  const modelsToTry = [...new Set([p.model || "gpt-4o-mini", ...p.models])].filter(Boolean).slice(0, 3);
   const started = Date.now();
-  const protocols = resolveTemplateOrder(baseUrl, model, p.template);
+  const tailHint = `（当前密钥尾号 ${keyTail(p.api_key)}）`;
   let lastErr = "连接失败";
-  for (const proto of protocols) {
-    const r = await runChatAttempt(
-      { ...p, base_url: baseUrl },
-      model,
-      proto,
-      "你是连通性测试助手。",
-      [{ role: "user", content: "请只回复两个字：正常" }],
-      0,
-      16,
-      12_000,
-    );
-    if (r.ok && r.text.trim()) {
-      const ms = Date.now() - started;
-      return { id: p.id, name, ok: true, ms, model, message: `连接正常（${ms}ms，模型 ${model}）` };
+
+  for (const model of modelsToTry) {
+    const protocols = resolveTemplateOrder(baseUrl, model, p.template);
+    for (const proto of protocols) {
+      const r = await runChatAttempt(
+        { ...p, base_url: baseUrl },
+        model,
+        proto,
+        "你是连通性测试助手。",
+        [{ role: "user", content: "请只回复两个字：正常" }],
+        0,
+        128,
+        22_000,
+      );
+      // HTTP 200 即证明地址、密钥、模型可用；部分推理模型首包正文为空但已产出 token 也视为连通
+      if (r.ok && (r.text.trim() || (r.outputTokens ?? 0) > 0)) {
+        const ms = Date.now() - started;
+        const extra = r.text.trim() ? "" : "，推理模型已响应";
+        return {
+          id: p.id,
+          name,
+          ok: true,
+          ms,
+          model,
+          message: `连接正常（${ms}ms，模型 ${model}${extra}，密钥尾号 ${keyTail(p.api_key)}）`,
+        };
+      }
+      lastErr = r.error || (r.ok ? "响应为空" : "连接失败");
+      // 密钥无效换模型/换协议都不会成功，直接返回并标明密钥尾号
+      if (r.status === 401 || r.status === 403) {
+        return { id: p.id, name, ok: false, ms: Date.now() - started, model, message: `${lastErr}${tailHint}` };
+      }
+      if (r.status === 429) return { id: p.id, name, ok: false, ms: Date.now() - started, model, message: `${lastErr}${tailHint}` };
+      if (p.template !== "auto") break;
+      // 404 模型不存在或连接超时：换下一个候选模型（不在同一坏模型上叠加协议重试拖慢探测）
+      if (r.status === 404 || r.status === 0) break;
     }
-    lastErr = r.error || (r.ok ? "响应为空" : "连接失败");
-    if (r.status === 401 || r.status === 403 || r.status === 429) break;
-    if (p.template !== "auto") break;
   }
-  return { id: p.id, name, ok: false, ms: Date.now() - started, message: lastErr };
+  const hint = /404/.test(lastErr) && modelsToTry.length ? "（可点击「拉取模型」获取上游真实模型名）" : tailHint;
+  return { id: p.id, name, ok: false, ms: Date.now() - started, message: `${lastErr}${hint}` };
 }
 
 function providerToTarget(p: AiProvider): AiTarget {
@@ -626,11 +694,16 @@ async function resolveDraftTarget(
 
   let apiKey = str(src.api_key, 300).trim();
   if (!apiKey || apiKey.includes("••••") || apiKey === "已配置") {
-    apiKey = saved?.api_key ?? "";
-  }
-  if (!apiKey && body.scope === "global") {
-    const g = await loadAiConfig(db, env);
-    apiKey = g.api_key;
+    if (body.scope === "global" && !src.id && !body.id) {
+      const g = await loadRawAiConfig(db, env);
+      apiKey = g.api_key;
+    } else {
+      apiKey = saved?.api_key ?? "";
+      if (!apiKey && body.scope === "global") {
+        const g = await loadRawAiConfig(db, env);
+        apiKey = g.api_key;
+      }
+    }
   }
 
   const model = str(src.model, 120).trim() || saved?.model || "gpt-4o-mini";
@@ -686,7 +759,7 @@ app.post("/admin/providers/speedtest", async (c) => {
       systemPrompt: "你是测试助手，直接输出正文，不要署名。",
       messages: [{ role: "user", content: "请用中文简要介绍 Minecraft 生存玩法的三点入门建议，输出约 120 字连贯段落。" }],
       temperature: 0.7,
-      maxTokens: 240,
+      maxTokens: 600,
       stream: true,
     });
 
@@ -696,10 +769,11 @@ app.post("/admin/providers/speedtest", async (c) => {
         method: "POST",
         headers: spec.headers,
         body: JSON.stringify(spec.body),
-        signal: AbortSignal.timeout(45_000),
+        signal: AbortSignal.timeout(60_000),
       });
       if (!resp.ok) {
-        lastErr = await describeUpstreamError(resp);
+        const errText = await describeUpstreamError(resp);
+        lastErr = resp.status === 401 || resp.status === 403 ? `${errText}（密钥尾号 ${keyTail(target.api_key)}）` : errText;
         if (target.template !== "auto" || resp.status === 401 || resp.status === 403 || resp.status === 429) break;
         continue;
       }
@@ -707,8 +781,9 @@ app.post("/admin/providers/speedtest", async (c) => {
       if (ct.includes("text/event-stream") || ct.includes("stream") || (resp.body && !ct.includes("application/json"))) {
         const out = await readChatStream(resp, proto);
         const totalMs = Date.now() - started;
-        if (!out.text.trim()) {
-          lastErr = "流式响应无文本内容";
+        const hasBody = !!out.text.trim();
+        if (!hasBody && !out.reasoning.trim()) {
+          lastErr = `流式响应无文本内容（模型 ${model}，密钥尾号 ${keyTail(target.api_key)}）`;
           continue;
         }
         const firstAt = out.firstTokenAt ?? started + totalMs;
@@ -718,7 +793,12 @@ app.post("/admin/providers/speedtest", async (c) => {
         const realWindow = lastAt - firstAt;
         const isTrueStream = realWindow >= 80 && totalMs - ttftMs >= 80;
         const genMs = isTrueStream ? realWindow : totalMs;
-        const tokens = out.outputTokens && out.outputTokens > 0 ? out.outputTokens : estimateTokens(out.text);
+        const sampleText = hasBody ? out.text : out.reasoning;
+        const estTokens = estimateTokens(sampleText);
+        const rawTokens = out.outputTokens && out.outputTokens > 0 ? out.outputTokens : 0;
+        // 部分中转网关返回的 usage token 数与实际下发文本严重不符（虚高数倍至数十倍），偏差超过 3 倍时改用文本估算
+        const useExact = rawTokens > 0 && rawTokens >= estTokens * 0.3 && rawTokens <= estTokens * 3;
+        const tokens = useExact ? rawTokens : Math.max(1, estTokens);
         const tps = Math.round((tokens / Math.max(genMs / 1000, 0.01)) * 10) / 10;
         return ok({
           ok: true,
@@ -728,21 +808,27 @@ app.post("/admin/providers/speedtest", async (c) => {
           ttft_ms: ttftMs,
           total_ms: totalMs,
           tokens,
-          estimated: !(out.outputTokens && out.outputTokens > 0) || !isTrueStream,
+          estimated: !useExact || !isTrueStream,
           streamed: true,
-          preview: out.text.slice(0, 100).replace(/\s+/g, " ").trim(),
-          message: `测速成功：${tps} t/s`,
+          reasoning_only: !hasBody,
+          preview: sampleText.replace(/^\s*TITLE:[^\n]*(?:\n+|$)/i, "").slice(0, 100).replace(/\s+/g, " ").trim(),
+          message: `测速成功：${tps} t/s${hasBody ? "" : "（推理模型思考阶段速率）"}`,
         });
       }
       // 上游忽略 stream:true 返回普通 JSON：按非流式总耗时计算平均输出速率
       const json = await resp.json();
       const parsed = parseChatResponse(json, proto);
       const totalMs = Date.now() - started;
-      if (!parsed.text.trim()) {
-        lastErr = "响应无文本内容";
+      const hasBody = !!parsed.text.trim();
+      if (!hasBody && !parsed.reasoning.trim()) {
+        lastErr = `响应无文本内容（模型 ${model}）`;
         continue;
       }
-      const tokens = parsed.outputTokens && parsed.outputTokens > 0 ? parsed.outputTokens : estimateTokens(parsed.text);
+      const sampleText = hasBody ? parsed.text : parsed.reasoning;
+      const estTokens = estimateTokens(sampleText);
+      const rawTokens = parsed.outputTokens && parsed.outputTokens > 0 ? parsed.outputTokens : 0;
+      const useExact = rawTokens > 0 && rawTokens >= estTokens * 0.3 && rawTokens <= estTokens * 3;
+      const tokens = useExact ? rawTokens : Math.max(1, estTokens);
       const tps = Math.round((tokens / Math.max(totalMs / 1000, 0.01)) * 10) / 10;
       return ok({
         ok: true,
@@ -752,13 +838,14 @@ app.post("/admin/providers/speedtest", async (c) => {
         ttft_ms: totalMs,
         total_ms: totalMs,
         tokens,
-        estimated: true,
+        estimated: !useExact,
         streamed: false,
-        preview: parsed.text.slice(0, 100).replace(/\s+/g, " ").trim(),
-        message: `测速成功（非流式）：${tps} t/s`,
+        reasoning_only: !hasBody,
+        preview: sampleText.replace(/^\s*TITLE:[^\n]*(?:\n+|$)/i, "").slice(0, 100).replace(/\s+/g, " ").trim(),
+        message: `测速成功（非流式${hasBody ? "" : "，推理输出"}）：${tps} t/s`,
       });
     } catch (e) {
-      lastErr = e instanceof Error && e.name === "TimeoutError" ? "测速请求超时（45s）" : e instanceof Error ? e.message : "测速失败";
+      lastErr = e instanceof Error && e.name === "TimeoutError" ? "测速请求超时（60s）" : e instanceof Error ? e.message : "测速失败";
       if (target.template !== "auto") break;
     }
   }
@@ -962,13 +1049,13 @@ app.post("/conversations/:id/delete", requireAuth, async (c) => {
 app.use("/admin/*", requireAuth, requireAdmin);
 
 app.get("/admin/config", async (c) => {
-  const cfg = await loadAiConfig(c.env.DB, c.env);
-  return ok({ ...cfg, api_key: cfg.api_key ? "已配置" : "" });
+  const cfg = await loadRawAiConfig(c.env.DB, c.env);
+  return ok({ ...cfg, api_key: cfg.api_key ? "已配置" : "", api_key_tail: cfg.api_key ? cfg.api_key.slice(-4) : "" });
 });
 
 app.post("/admin/config", async (c) => {
   const body = await c.req.json().catch(() => ({}));
-  const current = await loadAiConfig(c.env.DB, c.env);
+  const current = await loadRawAiConfig(c.env.DB, c.env);
   const base_url = str(body.base_url, 300).trim().replace(/\/+$/, "") || DEFAULT_AI.base_url;
   const urlErr = validateUpstreamBaseUrl(base_url);
   if (urlErr) return fail(urlErr);
@@ -994,7 +1081,7 @@ app.post("/admin/config", async (c) => {
   )
     .bind(JSON.stringify(next))
     .run();
-  return ok({ ...next, api_key: next.api_key ? "已配置" : "" });
+  return ok({ ...next, api_key: next.api_key ? "已配置" : "", api_key_tail: next.api_key ? next.api_key.slice(-4) : "" });
 });
 
 app.get("/admin/usage", async (c) => {

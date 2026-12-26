@@ -39,6 +39,8 @@ export interface ChatRequestSpec {
 
 export interface ChatOutput {
   text: string;
+  /** 推理模型的思考过程（reasoning_content / thinking），不计入正文回复 */
+  reasoning: string;
   outputTokens: number | null;
   firstTokenAt: number | null;
   lastTokenAt: number | null;
@@ -169,9 +171,9 @@ function splitSystemAndTurns(systemPrompt: string | undefined, messages: ChatTur
   return { system: sysParts.join("\n\n"), turns };
 }
 
-/** 部分 OpenAI 推理模型仅接受 max_completion_tokens 且不支持自定义 temperature */
+/** 部分 OpenAI 推理模型仅接受 max_completion_tokens 且不支持自定义 temperature（兼容带前缀的模型名如 xxx/gpt-5） */
 function isOpenAiCompletionTokensOnly(model: string): boolean {
-  return /^(o1|o3|o4|gpt-5)/i.test(model.trim());
+  return /(?:^|\/)(?:o1|o3|o4|gpt-5)/i.test(model.trim());
 }
 
 export function buildChatRequest(opts: ChatRequestOptions): ChatRequestSpec {
@@ -280,45 +282,88 @@ function extractTextFromUnknownContent(content: unknown): string {
   return "";
 }
 
-/** 非流式响应解析：返回文本与精确输出 token 数（若上游提供 usage） */
-export function parseChatResponse(data: unknown, template: ConcreteTemplate): { text: string; outputTokens: number | null } {
+export interface ParsedChatResponse {
+  text: string;
+  reasoning: string;
+  outputTokens: number | null;
+  finishReason: string | null;
+}
+
+/** 非流式响应解析：返回正文、推理过程与精确输出 token 数（若上游提供 usage） */
+export function parseChatResponse(data: unknown, template: ConcreteTemplate): ParsedChatResponse {
   const j = (data ?? {}) as Record<string, unknown>;
   if (template === "anthropic") {
     let text = "";
+    let reasoning = "";
     if (Array.isArray(j.content)) {
-      text = (j.content as Record<string, unknown>[])
-        .filter((b) => b && (b.type === "text" || typeof b.text === "string") && typeof b.text === "string")
+      const blocks = j.content as Record<string, unknown>[];
+      text = blocks
+        .filter((b) => b && b.type === "text" && typeof b.text === "string")
         .map((b) => b.text as string)
+        .join("");
+      reasoning = blocks
+        .filter((b) => b && b.type === "thinking" && typeof b.thinking === "string")
+        .map((b) => b.thinking as string)
         .join("");
     }
     if (!text && typeof j.completion === "string") text = j.completion;
     const usage = j.usage as { output_tokens?: number } | undefined;
-    return { text, outputTokens: typeof usage?.output_tokens === "number" ? usage.output_tokens : null };
+    return {
+      text,
+      reasoning,
+      outputTokens: typeof usage?.output_tokens === "number" ? usage.output_tokens : null,
+      finishReason: typeof j.stop_reason === "string" ? j.stop_reason : null,
+    };
   }
 
   if (template === "gemini") {
-    const candidates = j.candidates as { content?: { parts?: unknown[] } }[] | undefined;
+    const candidates = j.candidates as { finishReason?: string; content?: { parts?: unknown[] } }[] | undefined;
     const parts = candidates?.[0]?.content?.parts;
-    const text = Array.isArray(parts)
-      ? parts.map((p) => (p && typeof (p as { text?: unknown }).text === "string" ? (p as { text: string }).text : "")).join("")
-      : "";
+    let text = "";
+    let reasoning = "";
+    if (Array.isArray(parts)) {
+      for (const p of parts as Record<string, unknown>[]) {
+        if (!p || typeof p.text !== "string") continue;
+        if (p.thought === true) reasoning += p.text;
+        else text += p.text;
+      }
+    }
     const usage = j.usageMetadata as { candidatesTokenCount?: number } | undefined;
-    return { text, outputTokens: typeof usage?.candidatesTokenCount === "number" ? usage.candidatesTokenCount : null };
+    return {
+      text,
+      reasoning,
+      outputTokens: typeof usage?.candidatesTokenCount === "number" ? usage.candidatesTokenCount : null,
+      finishReason: candidates?.[0]?.finishReason || null,
+    };
   }
 
-  const choices = j.choices as { message?: { content?: unknown }; text?: string }[] | undefined;
+  const choices = j.choices as
+    | { message?: { content?: unknown; reasoning_content?: unknown }; finish_reason?: string; text?: string }[]
+    | undefined;
   const first = choices?.[0];
   const text = extractTextFromUnknownContent(first?.message?.content) || (typeof first?.text === "string" ? first.text : "");
+  const reasoning =
+    typeof first?.message?.reasoning_content === "string" ? first.message.reasoning_content : "";
   const usage = j.usage as { completion_tokens?: number } | undefined;
-  return { text, outputTokens: typeof usage?.completion_tokens === "number" ? usage.completion_tokens : null };
+  return {
+    text,
+    reasoning,
+    outputTokens: typeof usage?.completion_tokens === "number" ? usage.completion_tokens : null,
+    finishReason: first?.finish_reason || null,
+  };
 }
 
-function extractSseDelta(payload: Record<string, unknown>, template: ConcreteTemplate): { text: string; tokens: number | null } {
+function extractSseDelta(
+  payload: Record<string, unknown>,
+  template: ConcreteTemplate,
+): { text: string; reasoning: string; tokens: number | null } {
   if (template === "anthropic") {
     let text = "";
+    let reasoning = "";
     if (payload.type === "content_block_delta") {
-      const d = payload.delta as { type?: string; text?: string } | undefined;
+      const d = payload.delta as { type?: string; text?: string; thinking?: string } | undefined;
       if (d && typeof d.text === "string") text = d.text;
+      if (d && typeof d.thinking === "string") reasoning = d.thinking;
     } else if (typeof payload.completion === "string") {
       text = payload.completion;
     }
@@ -326,20 +371,24 @@ function extractSseDelta(payload: Record<string, unknown>, template: ConcreteTem
       | { output_tokens?: number }
       | undefined;
     const tokens = typeof usageObj?.output_tokens === "number" ? usageObj.output_tokens : null;
-    return { text, tokens };
+    return { text, reasoning, tokens };
   }
   if (template === "gemini") {
     const parsed = parseChatResponse(payload, "gemini");
-    return { text: parsed.text, tokens: parsed.outputTokens };
+    return { text: parsed.text, reasoning: parsed.reasoning, tokens: parsed.outputTokens };
   }
-  const choices = payload.choices as { delta?: { content?: unknown }; message?: { content?: unknown }; text?: string }[] | undefined;
+  const choices = payload.choices as
+    | { delta?: { content?: unknown; reasoning_content?: unknown; reasoning?: unknown }; message?: { content?: unknown }; text?: string }[]
+    | undefined;
   const c = choices?.[0];
   const text =
     extractTextFromUnknownContent(c?.delta?.content) ||
     (typeof c?.text === "string" ? c.text : "") ||
     (c?.message ? extractTextFromUnknownContent(c.message.content) : "");
+  const rawReasoning = c?.delta?.reasoning_content ?? c?.delta?.reasoning;
+  const reasoning = typeof rawReasoning === "string" ? rawReasoning : "";
   const usage = payload.usage as { completion_tokens?: number } | undefined;
-  return { text, tokens: typeof usage?.completion_tokens === "number" ? usage.completion_tokens : null };
+  return { text, reasoning, tokens: typeof usage?.completion_tokens === "number" ? usage.completion_tokens : null };
 }
 
 /** 解析 SSE 流并记录首 token / 末 token 时间（毫秒时间戳，用于计算 TTFT 与生成速率） */
@@ -349,6 +398,7 @@ export async function readChatStream(resp: Response, template: ConcreteTemplate)
   const decoder = new TextDecoder();
   let buffer = "";
   let text = "";
+  let reasoning = "";
   let outputTokens: number | null = null;
   let firstTokenAt: number | null = null;
   let lastTokenAt: number | null = null;
@@ -368,13 +418,14 @@ export async function readChatStream(resp: Response, template: ConcreteTemplate)
       const err = json.error as { message?: string } | undefined;
       throw new Error(`上游流式错误：${err?.message || JSON.stringify(json).slice(0, 120)}`);
     }
-    const { text: delta, tokens } = extractSseDelta(json, template);
+    const { text: delta, reasoning: rDelta, tokens } = extractSseDelta(json, template);
     if (tokens !== null) outputTokens = tokens;
-    if (delta) {
+    if (delta || rDelta) {
       const now = Date.now();
       if (firstTokenAt === null) firstTokenAt = now;
       lastTokenAt = now;
       text += delta;
+      reasoning += rDelta;
     }
   };
 
@@ -397,7 +448,7 @@ export async function readChatStream(resp: Response, template: ConcreteTemplate)
     reader.releaseLock();
   }
 
-  return { text, outputTokens, firstTokenAt, lastTokenAt };
+  return { text, reasoning, outputTokens, firstTokenAt, lastTokenAt };
 }
 
 /** 粗略估算 token 数（仅当上游未返回 usage 时兜底）：中文约 1 字/token，英文/符号按字符折算 */
@@ -498,7 +549,7 @@ export async function callNonStreamChat(
   spec: ChatRequestSpec,
   template: ConcreteTemplate,
   timeoutMs = 30_000,
-): Promise<{ text: string; outputTokens: number | null; totalMs: number }> {
+): Promise<{ text: string; reasoning: string; outputTokens: number | null; finishReason: string | null; totalMs: number }> {
   const start = Date.now();
   const resp = await fetch(spec.url, {
     method: "POST",
