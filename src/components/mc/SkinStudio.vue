@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref } from "vue";
+import { computed, onBeforeUnmount, ref, watch } from "vue";
 import { useSiteContent } from "@/stores/site";
 import type { SkinModelMode } from "@/lib/mc-skin";
 import SkinViewer from "./SkinViewer.vue";
@@ -11,14 +11,27 @@ const memberNames = computed(() =>
     .filter((name) => /^[A-Za-z0-9_]{3,16}$/.test(name)),
 );
 
-const PRESETS = [
+const skinCfg = computed(() => content.mc.skin);
+const presets = computed(() => (skinCfg.value.presets?.length ? skinCfg.value.presets : defaultPresets));
+const defaultPresets = [
   { label: "Fern", desc: "示例皮肤 · 自然绿", src: "/mc-skins/fern.png" },
   { label: "Ember", desc: "示例皮肤 · 暖色系", src: "/mc-skins/ember.png" },
   { label: "Iris", desc: "示例皮肤 · 冷色系", src: "/mc-skins/iris.png" },
 ];
 
-const currentSrc = ref("/mc-skins/fern.png");
-const currentName = ref("Fern");
+const initialPreset = presets.value[0] ?? defaultPresets[0];
+const currentSrc = ref(initialPreset.src);
+const currentName = ref(initialPreset.label);
+
+watch(
+  () => presets.value[0],
+  (next, prev) => {
+    if (next && prev && currentSrc.value === prev.src) {
+      currentSrc.value = next.src;
+      currentName.value = next.label;
+    }
+  },
+);
 const modelMode = ref<SkinModelMode>("auto");
 const playerInput = ref("");
 const playerHint = ref("");
@@ -77,13 +90,13 @@ onBeforeUnmount(clearBlob);
 </script>
 
 <template>
-  <section class="relative py-20 px-4 bg-[#0d1424] text-white">
+  <section v-if="skinCfg.enabled" class="relative py-20 px-4 bg-[#0d1424] text-white">
     <div class="container-mc max-w-[1060px] mx-auto">
       <div class="text-center mb-10">
-        <p class="text-xs font-bold tracking-[0.22em] text-emerald-400/85 mb-2">3D SKIN PREVIEW</p>
-        <h2 class="text-[clamp(1.7rem,3.6vw,2.4rem)] font-extrabold mb-3">3D 皮肤预览</h2>
+        <p v-if="skinCfg.tag" class="text-xs font-bold tracking-widest text-emerald-400/85 mb-2">{{ skinCfg.tag }}</p>
+        <h2 class="text-[clamp(1.7rem,3.6vw,2.4rem)] font-extrabold mb-3 text-balance">{{ skinCfg.title }}</h2>
         <p class="text-white/70 max-w-[640px] mx-auto text-sm md:text-base leading-relaxed">
-          实时渲染 Minecraft 皮肤 3D 模型，支持外套层开关、宽臂 / 细臂自动识别。可直接查看管理员的正版皮肤，或输入任意游戏 ID、上传本地皮肤 PNG。
+          {{ skinCfg.subtitle }}
         </p>
       </div>
 
@@ -92,10 +105,10 @@ onBeforeUnmount(clearBlob);
 
         <div class="rounded-2xl border border-white/10 bg-white/[0.04] p-5 md:p-6 space-y-5">
           <div>
-            <h3 class="text-sm font-bold text-white mb-2.5">示例皮肤</h3>
+            <h3 class="text-sm font-bold text-white mb-2.5">{{ skinCfg.presets_title || "示例皮肤" }}</h3>
             <div class="grid grid-cols-3 gap-2.5">
               <button
-                v-for="p in PRESETS"
+                v-for="p in presets"
                 :key="p.src"
                 type="button"
                 :class="[
@@ -110,8 +123,8 @@ onBeforeUnmount(clearBlob);
             </div>
           </div>
 
-          <div>
-            <h3 class="text-sm font-bold text-white mb-2.5">一键查看管理员的正版皮肤</h3>
+          <div v-if="skinCfg.show_member_skins">
+            <h3 class="text-sm font-bold text-white mb-2.5">{{ skinCfg.members_title || "一键查看管理员的正版皮肤" }}</h3>
             <div v-if="memberNames.length" class="flex flex-wrap gap-2">
               <button
                 v-for="name in memberNames"
@@ -160,7 +173,7 @@ onBeforeUnmount(clearBlob);
               >{{ m[1] }}</button>
             </div>
 
-            <div>
+            <div v-if="skinCfg.show_upload">
               <input ref="fileInput" type="file" accept="image/png" class="hidden" @change="onPickFile" />
               <button
                 type="button"

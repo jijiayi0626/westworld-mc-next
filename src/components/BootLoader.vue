@@ -17,14 +17,8 @@ defineProps<{ label: string }>();
       font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans SC', sans-serif;
     "
   >
-    <style>
-      @keyframes ww-boot-spin {
-        to {
-          transform: rotate(360deg);
-        }
-      }
-    </style>
     <span
+      class="ww-boot-spinner"
       style="
         width: 34px;
         height: 34px;
@@ -37,3 +31,16 @@ defineProps<{ label: string }>();
     <span style="font-size: 13px; color: #64748b">{{ label }}</span>
   </div>
 </template>
+
+<style scoped>
+@keyframes ww-boot-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ww-boot-spinner {
+    animation: none !important;
+  }
+}
+</style>

@@ -2,10 +2,12 @@
 import { computed } from "vue";
 import { RouterView, useRoute } from "vue-router";
 import { useFrontTheme } from "@/stores/theme";
+import { useSiteContent } from "@/stores/site";
 import { themeDef } from "@/themes/registry";
 
 const route = useRoute();
 const theme = useFrontTheme();
+const content = useSiteContent();
 const active = computed(() => (theme.slots.includes(theme.theme) ? theme.theme : theme.slots[0] || "v1"));
 const layout = computed(() => themeDef(active.value).Layout);
 </script>
@@ -13,7 +15,7 @@ const layout = computed(() => themeDef(active.value).Layout);
 <template>
   <component :is="layout">
     <!-- 打开页面 / 切换路由时内容从底部浮起；不加 forwards 填充，动画结束后不残留 transform 困住 fixed 子元素 -->
-    <div :key="route.path" class="front-page-rise">
+    <div :key="route.path" :class="{ 'front-page-rise': content.mc.motion.page_rise }">
       <RouterView />
     </div>
   </component>

@@ -3,7 +3,8 @@
  * 物品与配方百科：移植 Lorely-Wiki 的物品提示框 + 合成表 + 「物品来源/用途」自动汇总思路（MIT License）。
  * 鼠标悬停/键盘聚焦物品时显示 Lorely 风格的物品提示框；点击任意物品可跳转到它的词条详情。
  */
-import { computed, nextTick, onBeforeUnmount, onMounted, ref } from "vue";
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { useSiteContent } from "@/stores/site";
 import {
   CATEGORY_LABELS,
   MC_ITEMS,
@@ -15,9 +16,22 @@ import {
 import McCraftingView from "./McCraftingView.vue";
 import McItemTooltip from "./McItemTooltip.vue";
 
+const content = useSiteContent();
+const wikiCfg = computed(() => content.mc.wiki);
 const keyword = ref("");
 const category = ref<"all" | McItem["category"]>("all");
-const selectedId = ref("diamond-sword");
+const selectedId = ref(content.mc.wiki.initial_item || "diamond-sword");
+
+watch(
+  () => [MC_ITEMS.length, wikiCfg.value.initial_item] as const,
+  () => {
+    if (!MC_ITEMS.some((i) => i.id === selectedId.value)) {
+      selectedId.value = wikiCfg.value.initial_item && MC_ITEMS.some((i) => i.id === wikiCfg.value.initial_item)
+        ? wikiCfg.value.initial_item
+        : MC_ITEMS[0]?.id || "";
+    }
+  },
+);
 const detailRef = ref<HTMLElement | null>(null);
 
 const filtered = computed(() => {
@@ -125,13 +139,13 @@ function methodLabel(recipe: McItem["recipes"][number], hostId: string): string 
 </script>
 
 <template>
-  <section id="mc-wiki" class="relative py-20 px-4 bg-[#0d1424] text-white overflow-hidden">
+  <section v-if="wikiCfg.enabled" id="mc-wiki" class="relative py-20 px-4 bg-[#0d1424] text-white overflow-hidden">
     <div class="container-mc relative z-10 max-w-[1120px] mx-auto">
       <div class="text-center mb-10">
-        <p class="text-xs font-bold tracking-[0.22em] text-emerald-400/85 mb-2">ITEMS & RECIPES</p>
-        <h2 class="text-[clamp(1.7rem,3.6vw,2.4rem)] font-extrabold mb-3">物品与配方百科</h2>
+        <p v-if="wikiCfg.tag" class="text-xs font-bold tracking-widest text-emerald-400/85 mb-2">{{ wikiCfg.tag }}</p>
+        <h2 class="text-[clamp(1.7rem,3.6vw,2.4rem)] font-extrabold mb-3 text-balance">{{ wikiCfg.title }}</h2>
         <p class="text-white/70 max-w-[680px] mx-auto text-sm md:text-base leading-relaxed">
-          鼠标移到任意物品图标上可查看属性提示框；点击材料图标可直达它的配方、来源与用途。支持工作台、熔炉、切石机、锻造台与酿造台。
+          {{ wikiCfg.subtitle }}
         </p>
       </div>
 

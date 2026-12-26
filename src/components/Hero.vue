@@ -17,7 +17,7 @@ const content = useSiteContent();
     <!-- 背景层：细网格 + 低透明度绿色光晕 -->
     <div class="hero-glow absolute inset-0 pointer-events-none" aria-hidden="true" />
     <!-- 浮动方块粒子（贴合 MC 主题） -->
-    <div class="hero-floating" aria-hidden="true">
+    <div v-if="content.mc.motion.hero_cubes" class="hero-floating" aria-hidden="true">
       <span class="hero-cube hero-cube-1" />
       <span class="hero-cube hero-cube-2" />
       <span class="hero-cube hero-cube-3" />

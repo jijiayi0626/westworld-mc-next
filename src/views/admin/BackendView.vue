@@ -81,7 +81,7 @@ function setTheme(v: string | number | null) {
     <p class="text-slate-500 text-[0.9rem] mb-6">自定义后台与用户中心的界面外观（主题、主色、侧栏折叠）。</p>
 
     <Card class="mb-6">
-      <div class="flex flex-col gap-6">
+      <div class="flex flex-col gap-4">
         <Field label="主题模式" hint="跟随系统：随设备亮暗自动切换。">
           <Select :model-value="style.theme" @update:model-value="setTheme">
             <option value="light">亮色</option>

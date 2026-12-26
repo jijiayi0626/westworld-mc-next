@@ -2,7 +2,7 @@
 import { onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { api } from "@/lib/api";
 import { Btn, ErrorNote, PageHeader, SuccessNote } from "@/components/ui";
-import { defaultContent, type SiteContent } from "@/lib/content";
+import { defaultContent, mergeSiteContent, type SiteContent } from "@/lib/content";
 import { useSiteContent } from "@/stores/site";
 import type { Setter } from "@/components/content-editors/index";
 import {
@@ -65,7 +65,7 @@ onBeforeUnmount(() => {
 async function load() {
   try {
     const data = await api<SiteContent | null>("/content/site");
-    if (data) content.value = { ...defaultContent, ...data };
+    content.value = mergeSiteContent(data);
   } catch (e) {
     error.value = e instanceof Error ? e.message : "加载失败";
   } finally {

@@ -1,46 +1,38 @@
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { prefetchRoute } from "@/router";
 import { useAuth } from "@/stores/auth";
 import { useSiteContent } from "@/stores/site";
+import { defaultContent } from "@/lib/content";
 import ServerStatus from "@/components/ServerStatus.vue";
 
-// 顶部栏精简：常用页面直出，低频页面收进「更多」下拉（桌面）；移动端抽屉平铺全部
-// 聊天室入口已移至用户中心（/user/chat）
-const mainItems = [
-  { label: "首页", href: "/" },
-  { label: "社区", href: "/forum" },
-  { label: "状态", href: "/status" },
-  { label: "配置", href: "/specs" },
-  { label: "下载", href: "/help#launchers" },
-];
-
-const moreItems = [
-  { label: "相册", href: "/gallery" },
-  { label: "特色", href: "/features" },
-  { label: "团队", href: "/team" },
-  { label: "规则", href: "/rules" },
-  { label: "FAQ", href: "/faq" },
-  { label: "社区介绍", href: "/community" },
-  { label: "联系", href: "/contact" },
-];
+// 顶部栏菜单由后台「内容管理 → 顶部菜单」统一配置（v1/v3 两套主题共用）：
+// 桌面直出主菜单 + 「更多」双列下拉；移动端主菜单直出 + 可折叠的「更多页面」分组
+const mainItems = computed(() => (content.nav?.main?.length ? content.nav.main : defaultNav.main));
+const moreItems = computed(() => content.nav?.more ?? defaultNav.more);
 
 const open = ref(false);
 const moreOpen = ref(false);
+const accountOpen = ref(false);
+const accountRef = ref<HTMLDivElement | null>(null);
 const scrolled = ref(false);
 const route = useRoute();
 const router = useRouter();
 const moreRef = ref<HTMLLIElement | null>(null);
 const auth = useAuth();
 const content = useSiteContent();
+const defaultNav = defaultContent.nav;
+const mobileMoreOpen = ref(false);
 
-// 路由变化时关闭抽屉与下拉
+// 路由变化（含 hash 锚点跳转）时关闭抽屉与下拉
 watch(
-  () => route.path,
+  () => route.fullPath,
   () => {
     open.value = false;
     moreOpen.value = false;
+    mobileMoreOpen.value = false;
+    accountOpen.value = false;
   },
 );
 
@@ -52,11 +44,12 @@ watch(open, (v) => {
 // 点击外部关闭「更多」下拉
 function onDocClick(e: MouseEvent) {
   if (moreRef.value && !moreRef.value.contains(e.target as Node)) moreOpen.value = false;
+  if (accountRef.value && !accountRef.value.contains(e.target as Node)) accountOpen.value = false;
 }
 
-watch(moreOpen, (v) => {
-  if (v) document.addEventListener("click", onDocClick);
-  else document.removeEventListener("click", onDocClick);
+watch([moreOpen, accountOpen], ([m, a]) => {
+  document.removeEventListener("click", onDocClick);
+  if (m || a) document.addEventListener("click", onDocClick);
 });
 
 // 滚动超过 10px 时强化导航背景
@@ -75,8 +68,21 @@ onBeforeUnmount(() => {
   window.removeEventListener("scroll", onScroll);
 });
 
-const isActive = (href: string) =>
-  href === "/" ? route.path === "/" : route.path.startsWith(href);
+const isActive = (href: string) => {
+  const [rawPath, hash] = href.split("#");
+  const p = rawPath.split("?")[0] || "/";
+  const pathMatch = p === "/" ? route.path === "/" : route.path === p || route.path.startsWith(`${p}/`);
+  if (!pathMatch) return false;
+  if (hash) return route.hash === `#${hash}`;
+  if (route.hash) {
+    const hasHashSibling = [...mainItems.value, ...moreItems.value].some((i) => {
+      const [ip, ih] = i.href.split("#");
+      return Boolean(ih) && (ip || "/") === p && `#${ih}` === route.hash;
+    });
+    if (hasHashSibling) return false;
+  }
+  return true;
+};
 
 const linkCls = (href: string) =>
   `text-[0.95rem] font-semibold transition-all duration-300 relative py-1 ${
@@ -90,7 +96,7 @@ async function onLogout() {
 
 /** 悬停「更多」按钮时预热下拉里的几个页面分包 */
 function prefetchMore() {
-  for (const item of moreItems) prefetchRoute(item.href);
+  for (const item of moreItems.value) prefetchRoute(item.href);
 }
 
 function openSearch() {
@@ -142,7 +148,7 @@ function openSearch() {
         </button>
 
         <!-- 桌面端服务器状态 -->
-        <ServerStatus class="hidden lg:inline-flex" />
+        <ServerStatus v-if="content.nav?.show_status !== false" class="hidden lg:inline-flex" />
 
         <button
           type="button"
@@ -169,28 +175,39 @@ function openSearch() {
             </RouterLink>
           </li>
 
-          <!-- 低频页面：桌面端隐藏（收进下方「更多」），移动端抽屉平铺 -->
-          <li v-for="item in moreItems" :key="item.href" class="nav-more-item">
-            <RouterLink
-              :to="item.href"
-              :class="linkCls(item.href)"
-              @mouseenter="prefetchRoute(item.href)"
-              @focus="prefetchRoute(item.href)"
-              @touchstart.passive="prefetchRoute(item.href)"
+          <!-- 移动端折叠的「更多页面」分组：桌面隐藏 -->
+          <li v-if="moreItems.length" class="nav-more-item nav-mobile-more-group">
+            <button
+              type="button"
+              class="w-full flex items-center justify-between px-4 py-3 rounded-lg text-[1rem] font-semibold text-white/85 hover:bg-white/10 bg-transparent border-0 cursor-pointer"
+              :aria-expanded="mobileMoreOpen"
+              @click="mobileMoreOpen = !mobileMoreOpen"
             >
-              {{ item.label }}
-            </RouterLink>
+              <span>更多页面（{{ moreItems.length }}）</span>
+              <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" :class="['transition-transform duration-200', mobileMoreOpen ? 'rotate-180' : '']" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
+            </button>
+            <div v-if="mobileMoreOpen" class="mt-1 grid grid-cols-1 gap-1">
+              <RouterLink
+                v-for="item in moreItems"
+                :key="item.href"
+                :to="item.href"
+                :class="linkCls(item.href)"
+                @click="open = false"
+              >
+                {{ item.label }}
+              </RouterLink>
+            </div>
           </li>
 
-          <!-- 「更多」下拉：仅桌面端显示 -->
-          <li ref="moreRef" class="nav-more-toggle relative">
+          <!-- 「更多」下拉：仅桌面端显示，双列网格避免细长菜单 -->
+          <li v-if="moreItems.length" ref="moreRef" class="nav-more-toggle relative">
             <button
               type="button"
               :aria-expanded="moreOpen"
               @mouseenter="prefetchMore"
               @focus="prefetchMore"
               :class="[
-                'text-[0.95rem] font-semibold relative py-1 flex items-center gap-1 cursor-pointer transition-colors duration-300',
+                'text-[0.95rem] font-semibold relative py-1 flex items-center gap-1 cursor-pointer bg-transparent border-0 transition-colors duration-300',
                 moreOpen || moreItems.some((i) => isActive(i.href))
                   ? 'text-accent-emerald nav-link-active'
                   : 'text-white/80 hover:text-white',
@@ -204,7 +221,7 @@ function openSearch() {
                 height="13"
                 fill="none"
                 stroke="currentColor"
-                stroke-width="2.5"
+                stroke-width="2"
                 stroke-linecap="round"
                 stroke-linejoin="round"
                 :class="['transition-transform duration-200', moreOpen ? 'rotate-180' : '']"
@@ -213,24 +230,26 @@ function openSearch() {
               </svg>
             </button>
             <div
-              v-if="moreOpen"
-              class="absolute right-0 top-full mt-3 w-40 rounded-2xl overflow-hidden border border-white/12 bg-slate-900/95 backdrop-blur-xl shadow-[0_12px_36px_rgba(0,0,0,0.45)] py-2"
+              v-if="moreOpen && moreItems.length"
+              class="absolute right-0 top-full mt-3 w-64 rounded-2xl overflow-hidden border border-white/10 bg-slate-900 shadow-[0_16px_40px_rgba(0,0,0,0.4)] p-2"
             >
-              <RouterLink
-                v-for="item in moreItems"
-                :key="item.href"
-                :to="item.href"
-                @mouseenter="prefetchRoute(item.href)"
-                @focus="prefetchRoute(item.href)"
-                :class="[
-                  'block px-4 py-2 text-[0.9rem] font-medium transition-colors',
-                  isActive(item.href)
-                    ? 'text-accent-emerald bg-emerald-400/10'
-                    : 'text-white/75 hover:text-white hover:bg-white/10',
-                ]"
-              >
-                {{ item.label }}
-              </RouterLink>
+              <div class="grid grid-cols-2 gap-1">
+                <RouterLink
+                  v-for="item in moreItems"
+                  :key="item.href"
+                  :to="item.href"
+                  @mouseenter="prefetchRoute(item.href)"
+                  @focus="prefetchRoute(item.href)"
+                  :class="[
+                    'block px-3 py-2 rounded-lg text-[0.88rem] font-medium transition-colors',
+                    isActive(item.href)
+                      ? 'text-emerald-300 bg-emerald-400/10'
+                      : 'text-white/75 hover:text-white hover:bg-white/10',
+                  ]"
+                >
+                  {{ item.label }}
+                </RouterLink>
+              </div>
             </div>
           </li>
 
@@ -242,31 +261,40 @@ function openSearch() {
             >
               登录 / 注册
             </RouterLink>
-            <div v-else class="nav-account flex items-center gap-2 flex-wrap">
-              <span class="nav-username text-[0.88rem] font-semibold text-white/90 px-1">
-                {{ auth.state.user.username }}
-              </span>
-              <RouterLink
-                to="/user"
-                class="px-4 py-1 rounded-lg text-[0.85rem] font-semibold bg-white/10 border border-white/15 text-white/90 hover:bg-white/20 transition-all duration-300"
-              >
-                用户中心
-              </RouterLink>
-              <RouterLink
-                v-if="auth.state.user.role === 'admin'"
-                to="/admin"
-                class="px-4 py-1 rounded-lg text-[0.85rem] font-semibold bg-white/10 border border-white/15 text-white/90 hover:bg-white/20 transition-all duration-300"
-              >
-                管理后台
-              </RouterLink>
+            <template v-else-if="auth.state.user">
+            <!-- 桌面端：收进紧凑的账号下拉，避免顶栏右侧一排按钮挤占导航 -->
+            <div ref="accountRef" class="nav-account-desktop relative hidden lg:block">
               <button
                 type="button"
-                class="cursor-pointer text-[0.8rem] text-slate-400 hover:text-red-300 transition-colors"
-                @click="onLogout"
+                class="flex items-center gap-2 px-3 py-1.5 rounded-lg text-[0.88rem] font-semibold text-white/90 hover:text-white hover:bg-white/10 border border-white/10 bg-transparent cursor-pointer transition-colors duration-150"
+                :aria-expanded="accountOpen"
+                @click.stop="accountOpen = !accountOpen"
               >
-                退出
+                <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <circle cx="12" cy="8" r="4" />
+                  <path d="M4 21a8 8 0 0 1 16 0" />
+                </svg>
+                <span class="max-w-[110px] truncate">{{ auth.state.user.username }}</span>
+                <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" :class="['transition-transform duration-200', accountOpen ? 'rotate-180' : '']" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
               </button>
+              <div
+                v-if="accountOpen"
+                class="absolute right-0 top-full mt-3 w-48 rounded-2xl border border-white/10 bg-slate-900 shadow-[0_16px_40px_rgba(0,0,0,0.4)] p-2 flex flex-col gap-1"
+              >
+                <RouterLink to="/user" class="block px-3 py-2 rounded-lg text-[0.88rem] font-medium text-white/80 hover:text-white hover:bg-white/10">用户中心</RouterLink>
+                <RouterLink v-if="auth.state.user.role === 'admin'" to="/admin" class="block px-3 py-2 rounded-lg text-[0.88rem] font-medium text-white/80 hover:text-white hover:bg-white/10">管理后台</RouterLink>
+                <div class="my-1 border-t border-white/10" />
+                <button type="button" class="w-full text-left px-3 py-2 rounded-lg text-[0.88rem] font-medium text-white/60 hover:text-red-300 hover:bg-white/10 bg-transparent border-0 cursor-pointer" @click="onLogout">退出登录</button>
+              </div>
             </div>
+            <!-- 移动端抽屉内：纵向列表 -->
+            <div class="nav-account-mobile flex lg:hidden flex-col gap-2 px-4 py-2">
+              <div class="text-[0.85rem] font-semibold text-white/60">当前账号：{{ auth.state.user.username }}</div>
+              <RouterLink to="/user" class="block px-3 py-2 rounded-lg text-[0.95rem] font-semibold text-white/90 bg-white/10">用户中心</RouterLink>
+              <RouterLink v-if="auth.state.user.role === 'admin'" to="/admin" class="block px-3 py-2 rounded-lg text-[0.95rem] font-semibold text-white/90 bg-white/10">管理后台</RouterLink>
+              <button type="button" class="text-left px-3 py-2 rounded-lg text-[0.9rem] text-slate-300 bg-white/5 border-0 cursor-pointer" @click="onLogout">退出登录</button>
+            </div>
+            </template>
           </li>
         </ul>
       </div>

@@ -1,6 +1,7 @@
 import { nextTick } from "vue";
 import { createRouter, createWebHistory } from "vue-router";
 import { applyRouteCss, prefetchRouteCss, type CssKind } from "@/lib/route-css";
+import { siteContent } from "@/stores/site";
 
 const PublicLayout = () => import("@/layouts/PublicLayout.vue");
 const AdminLayout = () => import("@/layouts/AdminLayout.vue");
@@ -112,6 +113,7 @@ function playPageEnter(): void {
   if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
   const host = document.querySelector<HTMLElement>(".front-main, .user-main, .main-content");
   if (!host) return;
+  if (host.classList.contains("front-main") && !siteContent.mc.motion.page_rise) return;
   host.getAnimations().forEach((anim) => anim.cancel());
   host.animate(
     [

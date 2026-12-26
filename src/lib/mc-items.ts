@@ -1,3 +1,4 @@
+import { reactive } from "vue";
 import rawItems from "@/data/mc-items.json";
 
 /** 工作站类型；省略 type 即为工作台（或 2×2 随身合成区） */
@@ -49,15 +50,65 @@ const EXTRA_GATHER: Record<string, string> = {
   "oak-log": "砍伐任意橡树树干获得，无需工具也可徒手采集，用斧效率更高。",
 };
 
-export const MC_ITEMS: McItem[] = (rawItems as unknown as McItem[]).map((it) => ({
-  ...it,
-  summary: it.summary || EXTRA_GATHER[it.id] || "",
-}));
+function cloneDefaultItems(): McItem[] {
+  return (rawItems as unknown as McItem[]).map((it) => ({
+    ...it,
+    summary: it.summary || "",
+    tags: [...it.tags],
+    stats: { ...it.stats },
+    enchantments: [...it.enchantments],
+    lore: [...it.lore],
+    recipes: JSON.parse(JSON.stringify(it.recipes)) as McRecipe[],
+  }));
+}
 
-export const MC_ITEM_MAP = new Map<string, McItem>(MC_ITEMS.map((i) => [i.id, i]));
+/** 运行时百科数据：默认内置 28 个物品，后台保存自定义物品库后原地替换，所有引用处自动响应更新 */
+const runtime = reactive({
+  items: cloneDefaultItems(),
+  gather: { ...EXTRA_GATHER } as Record<string, string>,
+  customLoaded: false,
+});
+
+/** 保持数组引用不变的原地替换，确保模板中的计算属性与查找函数同步刷新 */
+export const MC_ITEMS: McItem[] = runtime.items;
+
+export function getMcItems(): McItem[] {
+  return runtime.items;
+}
+
+export function applyMcWikiData(data: { items?: McItem[]; gather?: Record<string, string> } | null | undefined): void {
+  if (!data || !Array.isArray(data.items) || !data.items.length) {
+    resetMcWikiData();
+    return;
+  }
+  runtime.items.splice(0, runtime.items.length, ...data.items.map((it) => ({
+    ...it,
+    tags: Array.isArray(it.tags) ? it.tags : [],
+    stats: it.stats && typeof it.stats === "object" ? it.stats : {},
+    enchantments: Array.isArray(it.enchantments) ? it.enchantments : [],
+    lore: Array.isArray(it.lore) ? it.lore : [],
+    recipes: Array.isArray(it.recipes) ? it.recipes : [],
+  })));
+  if (data.gather && typeof data.gather === "object") {
+    runtime.gather = { ...EXTRA_GATHER, ...data.gather };
+  } else {
+    runtime.gather = { ...EXTRA_GATHER };
+  }
+  runtime.customLoaded = true;
+}
+
+export function resetMcWikiData(): void {
+  runtime.items.splice(0, runtime.items.length, ...cloneDefaultItems());
+  runtime.gather = { ...EXTRA_GATHER };
+  runtime.customLoaded = false;
+}
+
+export function isCustomMcWiki(): boolean {
+  return runtime.customLoaded;
+}
 
 export function getMcItem(id: string | null | undefined): McItem | undefined {
-  return id ? MC_ITEM_MAP.get(id) : undefined;
+  return id ? runtime.items.find((i) => i.id === id) : undefined;
 }
 
 export const CATEGORY_LABELS: Record<McItem["category"] | "all", string> = {
@@ -144,7 +195,28 @@ export function normalizeRecipe(rec: McRecipe, fallbackResult?: string): {
 
 /** 物品补充获取说明（矿石/自然掉落类） */
 export function getGatherNote(item: McItem): string {
-  return EXTRA_GATHER[item.id] || "";
+  return runtime.gather[item.id] || "";
+}
+
+export function getGatherOverrides(): Record<string, string> {
+  return { ...runtime.gather };
+}
+
+/** 获取代码内置的完整默认物品库与获取说明（深拷贝，供后台编辑器草稿与恢复默认使用） */
+export function getDefaultMcWiki(): { items: McItem[]; gather: Record<string, string> } {
+  return { items: cloneDefaultItems(), gather: { ...EXTRA_GATHER } };
+}
+
+export function initMcWiki(): void {
+  void (async () => {
+    try {
+      const res = await fetch("/api/mc/wiki");
+      const body = (await res.json()) as { code: number; data?: { items?: McItem[]; gather?: Record<string, string> } | null };
+      if (body.code === 0 && body.data?.items?.length) applyMcWikiData(body.data);
+    } catch {
+      /* 保持内置默认物品库 */
+    }
+  })();
 }
 
 export interface ItemRelation {

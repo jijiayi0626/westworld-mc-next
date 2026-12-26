@@ -2,7 +2,11 @@
 import { onMounted, ref } from "vue";
 import { api } from "@/lib/api";
 import { Btn, Card, ErrorNote, PageHeader, SuccessNote } from "@/components/ui";
-import { defaultContent, type SiteContent } from "@/lib/content";
+import { defaultContent, mergeSiteContent, type SiteContent } from "@/lib/content";
+import { applySiteContent } from "@/stores/site";
+import NavMenuEditor from "@/components/admin/NavMenuEditor.vue";
+import McModuleSettingsEditor from "@/components/admin/McModuleSettingsEditor.vue";
+import McWikiAdminEditor from "@/components/admin/McWikiAdminEditor.vue";
 import type { Setter } from "@/components/content-editors/index";
 import {
   SiteEditor,
@@ -26,7 +30,7 @@ const tab = ref("site");
 async function load() {
   try {
     const data = await api<SiteContent | null>("/content/site");
-    if (data) content.value = { ...defaultContent, ...data };
+    content.value = mergeSiteContent(data);
   } catch (e) {
     error.value = e instanceof Error ? e.message : "加载失败";
   } finally {
@@ -48,7 +52,8 @@ async function save() {
   saving.value = true;
   try {
     await api("/content/admin/site", { method: "POST", body: JSON.stringify({ content: content.value }) });
-    success.value = "已保存，刷新页面即可生效";
+    applySiteContent(content.value);
+    success.value = "已保存，顶部菜单与功能模块配置已即时生效";
   } catch (e) {
     error.value = e instanceof Error ? e.message : "保存失败";
   } finally {
@@ -73,14 +78,17 @@ const tabs: { key: string; label: string }[] = [
   { key: "team", label: "管理团队" },
   { key: "contact", label: "联系我们" },
   { key: "community", label: "社区" },
+  { key: "nav", label: "顶部菜单" },
+  { key: "mcModules", label: "功能模块" },
+  { key: "wikiItems", label: "物品与配方" },
 ];
 </script>
 
 <template>
   <div>
-    <PageHeader title="内容管理" desc="编辑站点各区块文案与图片，保存后前台刷新即生效">
+    <PageHeader title="内容管理" desc="编辑站点文案、顶部菜单、功能模块与物品配方百科，保存后前台生效">
       <template #right>
-        <div class="flex gap-2">
+        <div v-if="tab !== 'wikiItems'" class="flex gap-2">
           <Btn variant="ghost" @click="reset">恢复默认</Btn>
           <Btn :disabled="saving" @click="save">{{ saving ? "保存中..." : "保存全部" }}</Btn>
         </div>
@@ -108,7 +116,8 @@ const tabs: { key: string; label: string }[] = [
     <div v-if="success" class="mb-4"><SuccessNote :message="success" /></div>
 
     <Card v-if="loading"><p class="text-slate-500 text-sm">加载中...</p></Card>
-    <div v-else class="flex flex-col gap-0">
+    <McWikiAdminEditor v-if="!loading && tab === 'wikiItems'" />
+    <div v-else-if="!loading" class="flex flex-col gap-0">
       <SiteEditor v-if="tab === 'site'" :content="content" :set="set" />
       <HeroEditor v-else-if="tab === 'hero'" :content="content" :set="set" />
       <SpecsEditor v-else-if="tab === 'specs'" :content="content" :set="set" />
@@ -118,6 +127,8 @@ const tabs: { key: string; label: string }[] = [
       <TeamEditor v-else-if="tab === 'team'" :content="content" :set="set" />
       <ContactEditor v-else-if="tab === 'contact'" :content="content" :set="set" />
       <CommunityEditor v-else-if="tab === 'community'" :content="content" :set="set" />
+      <NavMenuEditor v-else-if="tab === 'nav'" :nav="content.nav" />
+      <McModuleSettingsEditor v-else-if="tab === 'mcModules'" :mc="content.mc" />
     </div>
   </div>
 </template>

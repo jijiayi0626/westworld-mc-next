@@ -1,6 +1,9 @@
 import { Hono } from "hono";
 import type { AppEnv } from "../lib/auth";
+import { requireAuth, requireAdmin } from "../lib/auth";
 import { ok, fail } from "../lib/http";
+import { str } from "../lib/validate";
+import { logOp } from "../lib/log";
 
 /**
  * Minecraft 外部数据代理（参考 Lorely-Wiki 的 server 思路，改为 Worker 代理 + 缓存）：
@@ -177,6 +180,153 @@ app.get("/skin/:player", async (c) => {
     console.error("[mc] skin fetch failed:", err instanceof Error ? err.message : err);
     return fail("获取皮肤超时，请稍后重试", 502);
   }
+});
+
+// —— 物品与配方百科（后台可编辑，公开读取） ——
+
+const MC_WIKI_KEY = "mc_wiki";
+const ID_RE = /^[a-zA-Z0-9_-]{1,64}$/;
+const MAT_RE = /^[a-zA-Z0-9_.:-]{1,80}$/;
+
+function cleanStrList(v: unknown, maxItems: number, maxLen: number): string[] {
+  if (!Array.isArray(v)) return [];
+  const out: string[] = [];
+  for (const x of v) {
+    if (typeof x !== "string") continue;
+    const t = x.trim().slice(0, maxLen);
+    if (t) out.push(t);
+    if (out.length >= maxItems) break;
+  }
+  return out;
+}
+
+function cleanMat(v: unknown): string | null {
+  if (typeof v !== "string") return null;
+  const t = v.trim();
+  return MAT_RE.test(t) ? t : null;
+}
+
+function sanitizeWikiRecipe(raw: unknown): Record<string, unknown> | null {
+  if (!raw || typeof raw !== "object") return null;
+  const r = raw as Record<string, unknown>;
+  const type = r.type === "furnace" || r.type === "brewing" || r.type === "smithing" || r.type === "stonecutting" ? r.type : undefined;
+  const count = Math.min(64, Math.max(1, Math.round(Number(r.count) || 1)));
+  const result = cleanMat(r.result);
+  const out: Record<string, unknown> = { count };
+  if (result) out.result = result;
+  if (type) {
+    out.type = type;
+    if (type === "furnace") {
+      out.input = cleanMat(r.input);
+      out.fuel = cleanMat(r.fuel);
+    } else if (type === "stonecutting") {
+      out.input = cleanMat(r.input);
+    } else if (type === "smithing") {
+      out.template = cleanMat(r.template);
+      out.base = cleanMat(r.base);
+      out.addition = cleanMat(r.addition);
+    } else if (type === "brewing") {
+      out.fuel = cleanMat(r.fuel);
+      out.ingredient = cleanMat(r.ingredient);
+      out.base = cleanMat(r.base);
+    }
+    return out;
+  }
+  if (Array.isArray(r.grid)) {
+    const rows = r.grid.slice(0, 3).map((row) => {
+      const arr = Array.isArray(row) ? row.slice(0, 3).map(cleanMat) : [];
+      return arr;
+    });
+    if (rows.length === 2) out.grid = rows.map((row) => [row[0] ?? null, row[1] ?? null]);
+    else out.grid = [0, 1, 2].map((i) => rows[i]?.length ? [0, 1, 2].map((j) => rows[i][j] ?? null) : [null, null, null]);
+  } else {
+    out.ingredients = cleanStrList(r.ingredients, 9, 80).filter((s) => MAT_RE.test(s));
+  }
+  return out;
+}
+
+function sanitizeWikiItems(rawItems: unknown): { ok: true; items: Record<string, unknown>[] } | { ok: false; message: string } {
+  if (!Array.isArray(rawItems) || rawItems.length < 1 || rawItems.length > 200) {
+    return { ok: false, message: "物品数量需在 1 至 200 个之间" };
+  }
+  const seen = new Set<string>();
+  const items: Record<string, unknown>[] = [];
+  const cats = new Set(["blocks", "items", "equipment"]);
+  for (const entry of rawItems) {
+    if (!entry || typeof entry !== "object") return { ok: false, message: "物品格式不正确" };
+    const it = entry as Record<string, unknown>;
+    const id = String(it.id || "").trim();
+    if (!ID_RE.test(id)) return { ok: false, message: `物品 ID「${id || "空"}」无效：仅限英文、数字、下划线、连字符` };
+    if (seen.has(id)) return { ok: false, message: `物品 ID 重复：${id}` };
+    seen.add(id);
+    const name = str(it.name, 60).trim();
+    if (!name) return { ok: false, message: `物品 ${id} 的名称不能为空` };
+    const category = cats.has(String(it.category)) ? String(it.category) : "items";
+    const stats: Record<string, string> = {};
+    if (it.stats && typeof it.stats === "object" && !Array.isArray(it.stats)) {
+      for (const [k, v] of Object.entries(it.stats as Record<string, unknown>).slice(0, 30)) {
+        const key = k.trim().slice(0, 40);
+        if (key && (typeof v === "string" || typeof v === "number")) stats[key] = String(v).slice(0, 80);
+      }
+    }
+    const recipes = Array.isArray(it.recipes)
+      ? it.recipes.slice(0, 40).map(sanitizeWikiRecipe).filter(Boolean)
+      : [];
+    items.push({
+      id,
+      name,
+      icon: str(it.icon, 300).trim() || "/mc-sprites/grass-block.png",
+      category,
+      rarity: str(it.rarity, 40).trim(),
+      summary: str(it.summary, 600).trim(),
+      tags: cleanStrList(it.tags, 16, 30),
+      stats,
+      enchantments: cleanStrList(it.enchantments, 20, 60),
+      lore: cleanStrList(it.lore, 20, 200),
+      recipes,
+    });
+  }
+  return { ok: true, items };
+}
+
+app.get("/wiki", async (c) => {
+  const row = await c.env.DB.prepare("SELECT value FROM site_settings WHERE key = 'mc_wiki'").first<{ value: string }>();
+  if (!row?.value) return ok(null, 200, { "Cache-Control": "public, max-age=15" });
+  try {
+    return ok(JSON.parse(row.value), 200, { "Cache-Control": "public, max-age=15" });
+  } catch {
+    return ok(null);
+  }
+});
+
+app.post("/admin/wiki", requireAuth, requireAdmin, async (c) => {
+  const body = await c.req.json().catch(() => ({}));
+  if (body?.reset === true) {
+    await c.env.DB.prepare("DELETE FROM site_settings WHERE key = ?").bind(MC_WIKI_KEY).run();
+    await logOp(c.env.DB, c, c.get("user")!.id, "mc_wiki_reset", "恢复内置百科物品库");
+    return ok({ reset: true });
+  }
+  const parsed = sanitizeWikiItems(body?.items);
+  if (!parsed.ok) return fail(parsed.message, 400);
+  const gather: Record<string, string> = {};
+  if (body.gather && typeof body.gather === "object" && !Array.isArray(body.gather)) {
+    for (const [k, v] of Object.entries(body.gather as Record<string, unknown>).slice(0, 200)) {
+      const key = k.trim();
+      const val = typeof v === "string" ? v.trim().slice(0, 600) : "";
+      if (ID_RE.test(key) && val) gather[key] = val;
+    }
+  }
+  const payload = { items: parsed.items, gather };
+  const raw = JSON.stringify(payload);
+  if (raw.length > 900_000) return fail("百科数据过大，请控制在 200 个物品以内", 400);
+  await c.env.DB.prepare(
+    `INSERT INTO site_settings (key, value, updated_at) VALUES (?, ?, datetime('now'))
+     ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = datetime('now')`,
+  )
+    .bind(MC_WIKI_KEY, raw)
+    .run();
+  await logOp(c.env.DB, c, c.get("user")!.id, "mc_wiki_update", `更新百科物品 ${parsed.items.length} 个`);
+  return ok({ saved: true, count: parsed.items.length });
 });
 
 export default app;

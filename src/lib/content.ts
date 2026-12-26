@@ -1,3 +1,51 @@
+export interface NavLinkItem {
+  label: string;
+  href: string;
+}
+
+export interface SiteNavContent {
+  main: NavLinkItem[];
+  more: NavLinkItem[];
+  show_status: boolean;
+}
+
+export interface McModuleSettings {
+  motion: {
+    page_rise: boolean;
+    hero_cubes: boolean;
+  };
+  server: {
+    tag: string;
+    title: string;
+    subtitle: string;
+    /** 默认查询地址；留空表示自动使用服务器监控列表的第一个地址 */
+    default_address: string;
+    default_edition: "java" | "bedrock";
+    allow_custom: boolean;
+    show_quick_links: boolean;
+    show_demo_links: boolean;
+    quick_links: { name: string; address: string; edition: "java" | "bedrock" }[];
+  };
+  wiki: {
+    enabled: boolean;
+    tag: string;
+    title: string;
+    subtitle: string;
+    initial_item: string;
+  };
+  skin: {
+    enabled: boolean;
+    tag: string;
+    title: string;
+    subtitle: string;
+    presets_title: string;
+    members_title: string;
+    show_member_skins: boolean;
+    show_upload: boolean;
+    presets: { label: string; desc: string; src: string }[];
+  };
+}
+
 export interface SiteContent {
   site: {
     name: string;
@@ -99,6 +147,8 @@ export interface SiteContent {
       btn_href: string;
     }>;
   };
+  nav: SiteNavContent;
+  mc: McModuleSettings;
 }
 
 const staticUrl = (p: string) => `/static${p}`;
@@ -441,6 +491,62 @@ export const defaultContent: SiteContent = {
       },
     ],
   },
+  nav: {
+    main: [
+      { label: "首页", href: "/" },
+      { label: "状态", href: "/status" },
+      { label: "下载", href: "/help#launchers" },
+      { label: "社区", href: "/forum" },
+    ],
+    more: [
+      { label: "物品百科", href: "/help#mc-wiki" },
+      { label: "服务器配置", href: "/specs" },
+      { label: "玩法特色", href: "/features" },
+      { label: "游戏截图", href: "/gallery" },
+      { label: "管理团队", href: "/team" },
+      { label: "社区介绍", href: "/community" },
+      { label: "服务器规则", href: "/rules" },
+      { label: "常见问题", href: "/faq" },
+      { label: "联系我们", href: "/contact" },
+    ],
+    show_status: true,
+  },
+  mc: {
+    motion: { page_rise: true, hero_cubes: true },
+    server: {
+      tag: "LIVE QUERY",
+      title: "实时服务器状态卡",
+      subtitle: "支持 Java 版与基岩版，实时读取彩色 MOTD、版本与在线人数；查询由本站服务器代理并缓存。",
+      default_address: "",
+      default_edition: "java",
+      allow_custom: true,
+      show_quick_links: true,
+      show_demo_links: true,
+      quick_links: [],
+    },
+    wiki: {
+      enabled: true,
+      tag: "ITEMS & RECIPES",
+      title: "物品与配方百科",
+      subtitle: "鼠标移到任意物品图标上可查看属性提示框；点击材料图标可直达它的配方、来源与用途。支持工作台、熔炉、切石机、锻造台与酿造台。",
+      initial_item: "diamond-sword",
+    },
+    skin: {
+      enabled: true,
+      tag: "3D SKIN PREVIEW",
+      title: "3D 皮肤预览",
+      subtitle: "实时渲染 Minecraft 皮肤 3D 模型，支持外套层开关、宽臂 / 细臂自动识别。可直接查看管理员的正版皮肤，或输入任意游戏 ID、上传本地皮肤 PNG。",
+      presets_title: "示例皮肤",
+      members_title: "一键查看管理员的正版皮肤",
+      show_member_skins: true,
+      show_upload: true,
+      presets: [
+        { label: "Fern", desc: "示例皮肤 · 自然绿", src: "/mc-skins/fern.png" },
+        { label: "Ember", desc: "示例皮肤 · 暖色系", src: "/mc-skins/ember.png" },
+        { label: "Iris", desc: "示例皮肤 · 冷色系", src: "/mc-skins/iris.png" },
+      ],
+    },
+  },
 };
 
 export function getContent(): SiteContent {
@@ -467,3 +573,27 @@ export const galleryLocations: Record<string, string> = {
   "/static/gallery/7.0/5F04DE10D37E87F828B326ABDDF20F0F.png": "工业区",
   "/static/gallery/7.0/D2063CE9375537053F90B9699D869704.png": "工业区",
 };
+
+function deepMergeValue<T>(base: T, overlay: unknown): T {
+  if (overlay === null || overlay === undefined) return base;
+  if (Array.isArray(base) || Array.isArray(overlay)) {
+    return (Array.isArray(overlay) ? overlay : base) as T;
+  }
+  if (typeof base === "object" && typeof overlay === "object") {
+    const out: Record<string, unknown> = { ...(base as Record<string, unknown>) };
+    for (const k of Object.keys(overlay as Record<string, unknown>)) {
+      const v = (overlay as Record<string, unknown>)[k];
+      if (v === null || v === undefined) continue;
+      out[k] = deepMergeValue(out[k], v);
+    }
+    return out as T;
+  }
+  return (typeof overlay === typeof base ? overlay : base) as T;
+}
+
+/** 以代码默认配置为骨架深合并数据库内容，保证新增的嵌套子字段在旧存档上也有完整默认值 */
+export function mergeSiteContent(data: unknown): SiteContent {
+  const base = JSON.parse(JSON.stringify(defaultContent)) as SiteContent;
+  if (!data || typeof data !== "object") return base;
+  return deepMergeValue(base, data);
+}
