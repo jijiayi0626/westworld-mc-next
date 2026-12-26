@@ -2,6 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, ref } from "vue";
 import ScrollFadeUp from "@/components/ScrollFadeUp.vue";
 import { useSiteContent } from "@/stores/site";
+import { thumbUrl } from "@/lib/image";
 
 const CARD_W = 280;
 const GAP = 32;
@@ -106,7 +107,7 @@ function endDrag(e: PointerEvent) {
       <div
         ref="containerRef"
         :class="[
-          'team-carousel-container max-w-full mt-12 relative py-4 overflow-hidden select-none',
+          'team-carousel-container max-w-full mt-12 relative py-4 select-none',
           dragging ? 'cursor-grabbing' : 'cursor-grab',
         ]"
         style="touch-action: pan-y"
@@ -123,11 +124,16 @@ function endDrag(e: PointerEvent) {
           <div
             v-for="(member, i) in items"
             :key="i"
-            class="team-card flex-[0_0_280px] w-[280px] min-w-0 bg-white/[0.06] backdrop-blur-glass border border-white/10 rounded-3xl px-8 py-8 text-center transition-all duration-300 flex flex-col items-center relative overflow-hidden hover:-translate-y-2 hover:bg-white/[0.1] hover:border-white/25 hover:shadow-[0_16px_40px_rgba(0,0,0,0.36)] group"
+            :aria-hidden="i >= members.length ? 'true' : undefined"
+            :inert="i >= members.length ? true : undefined"
+            :class="[
+              'team-card flex-[0_0_280px] w-[280px] min-w-0 bg-white/[0.06] backdrop-blur-glass border border-white/10 rounded-3xl px-8 py-8 text-center transition-all duration-300 flex flex-col items-center relative overflow-hidden hover:-translate-y-2 hover:bg-white/[0.1] hover:border-white/25 hover:shadow-[0_16px_40px_rgba(0,0,0,0.36)] group',
+              i >= members.length ? 'team-card-clone' : '',
+            ]"
           >
             <div class="relative z-[1] team-avatar w-[104px] h-[104px] rounded-full mb-4 overflow-hidden border border-accent-emerald/40 shadow-[0_8px_24px_rgba(0,0,0,0.3)] transition-all duration-300 group-hover:border-emerald-400 group-hover:scale-105">
               <img
-                :src="member.avatar"
+                :src="thumbUrl(member.avatar, 320)"
                 :alt="`${member.name}头像`"
                 loading="lazy"
                 draggable="false"

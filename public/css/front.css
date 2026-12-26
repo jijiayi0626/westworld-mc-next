@@ -309,7 +309,9 @@ body.has-announcement-popup {
 /* Features Section */
 .features-section { padding: 96px 0; content-visibility: auto; contain-intrinsic-size: auto 700px; }
 .features-section::before { background: rgba(15, 23, 42, 0.5); backdrop-filter: blur(3px); }
-.features-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 32px; margin-top: 48px; }
+.features-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 32px; margin-top: 48px; align-items: stretch; }
+.features-grid > * { height: 100%; }
+.features-grid .feature-card { height: 100%; }
 .feature-card { background: rgba(255, 255, 255, 0.05); backdrop-filter: blur(12px); border: 1px solid rgba(255, 255, 255, 0.1); border-radius: 16px; padding: 32px; transition: var(--transition); display: flex; flex-direction: column; align-items: center; text-align: center; position: relative; overflow: hidden; contain: layout style; }
 .feature-card:hover { transform: translateY(-4px); background: rgba(255, 255, 255, 0.1); border-color: rgba(255, 255, 255, 0.3); box-shadow: 0 15px 30px rgba(0,0,0,0.3); }
 .feature-icon-wrapper { width: 120px; height: 120px; display: flex; align-items: center; justify-content: center; margin-bottom: 24px; transition: var(--transition); }
@@ -334,7 +336,7 @@ body.has-announcement-popup {
 /* Team Section */
 .team-section { padding: 96px 0; content-visibility: auto; contain-intrinsic-size: auto 600px; }
 .team-section::before { background: rgba(15, 23, 42, 0.5); backdrop-filter: blur(3px); }
-.team-carousel-container { max-width: 100%; margin: 48px 0 0; position: relative; padding: 24px 0; overflow: hidden; }
+.team-carousel-container { max-width: 100%; margin: 48px 0 0; position: relative; padding: 24px 0; overflow: hidden; -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 7%, #000 93%, transparent 100%); mask-image: linear-gradient(90deg, transparent 0, #000 7%, #000 93%, transparent 100%); }
 .team-carousel-wrapper { display: flex; gap: 32px; width: max-content; }
 .team-card { flex: 0 0 280px; width: 280px; min-width: 0; background: transparent; border: none; border-radius: 24px; padding: 32px; text-align: center; transition: var(--transition); display: flex; flex-direction: column; align-items: center; }
 .team-card:hover { transform: translateY(-4px); }

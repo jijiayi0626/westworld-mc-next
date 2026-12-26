@@ -30,6 +30,10 @@
       "bucket_name": "mc-next-assets"
     }
   ],
+  // Cloudflare Images 变换绑定：/static/t/<width>/... 对相册图按需生成 WebP 缩略图
+  "images": {
+    "binding": "IMAGES"
+  },
   "durable_objects": {
     "bindings": [
       {

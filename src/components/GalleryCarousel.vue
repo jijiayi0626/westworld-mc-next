@@ -3,6 +3,7 @@ import { computed, onBeforeUnmount, onMounted, ref } from "vue";
 import ScrollFadeUp from "@/components/ScrollFadeUp.vue";
 import { useSiteContent } from "@/stores/site";
 import { galleryLocations } from "@/lib/content";
+import { thumbUrl } from "@/lib/image";
 
 const content = useSiteContent();
 const index = ref(0);
@@ -147,7 +148,7 @@ function switchLocation(loc: string | null) {
           class="gallery-carousel-wrapper w-full aspect-video rounded-2xl overflow-hidden bg-black shadow-[0_16px_40px_rgba(0,0,0,0.4)] relative border border-white/10"
         >
           <img
-            :src="current?.src"
+            :src="current ? thumbUrl(current.src, 1200) : ''"
             :alt="current?.desc || '游戏截图'"
             decoding="async"
             :class="[

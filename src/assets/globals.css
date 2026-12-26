@@ -360,7 +360,8 @@ body.nav-open {
   mask-image: radial-gradient(ellipse at center, black 25%, transparent 78%);
 }
 
-/* Hero 浮动方块粒子（纯 CSS，仅动 transform / opacity） */
+/* Hero 浮动方块粒子（纯 CSS，仅动 transform / opacity）
+   品牌绿半透明方块自下而上缓缓升起；首屏加载后即可看到多颗在视野内漂浮 */
 .hero-floating {
   position: absolute;
   inset: 0;
@@ -370,36 +371,54 @@ body.nav-open {
 }
 .hero-cube {
   position: absolute;
-  bottom: -60px;
+  bottom: -40px;
   opacity: 0;
-  background: linear-gradient(135deg, rgba(255, 255, 255, 0.18), rgba(255, 255, 255, 0.04));
-  border: 1px solid rgba(16, 185, 129, 0.22);
-  border-radius: 2px;
+  background: linear-gradient(135deg, rgba(16, 185, 129, 0.6), rgba(5, 150, 105, 0.18));
+  border: 1px solid rgba(52, 211, 153, 0.6);
+  box-shadow: 0 0 20px rgba(16, 185, 129, 0.28);
+  border-radius: 3px;
   animation: hero-cube-rise linear infinite;
+  will-change: transform, opacity;
 }
-.hero-cube-1 { left: 8%;  width: 18px; height: 18px; animation-duration: 16s; animation-delay: 0s; }
-.hero-cube-2 { left: 20%; width: 12px; height: 12px; animation-duration: 21s; animation-delay: 3s; }
-.hero-cube-3 { left: 34%; width: 26px; height: 26px; animation-duration: 18s; animation-delay: 6s; }
-.hero-cube-4 { left: 48%; width: 14px; height: 14px; animation-duration: 23s; animation-delay: 9s; }
-.hero-cube-5 { left: 62%; width: 20px; height: 20px; animation-duration: 17s; animation-delay: 4s; }
-.hero-cube-6 { left: 74%; width: 15px; height: 15px; animation-duration: 20s; animation-delay: 7s; }
-.hero-cube-7 { left: 86%; width: 22px; height: 22px; animation-duration: 19s; animation-delay: 11s; }
-.hero-cube-8 { left: 93%; width: 11px; height: 11px; animation-duration: 24s; animation-delay: 2s; }
+/* 负延时让页面打开时已有几颗在屏幕中下部（首屏可见，之后循环上浮） */
+.hero-cube-1 { left: 7%;  width: 20px; height: 20px; animation-duration: 14s; animation-delay: -9s; }
+.hero-cube-2 { left: 19%; width: 13px; height: 13px; animation-duration: 18s; animation-delay: -15s; }
+.hero-cube-3 { left: 33%; width: 28px; height: 28px; animation-duration: 16s; animation-delay: -6s; }
+.hero-cube-4 { left: 47%; width: 15px; height: 15px; animation-duration: 20s; animation-delay: -17s; }
+.hero-cube-5 { left: 61%; width: 22px; height: 22px; animation-duration: 15s; animation-delay: -11s; }
+.hero-cube-6 { left: 73%; width: 16px; height: 16px; animation-duration: 19s; animation-delay: -3s; }
+.hero-cube-7 { left: 85%; width: 24px; height: 24px; animation-duration: 17s; animation-delay: -13s; }
+.hero-cube-8 { left: 93%; width: 12px; height: 12px; animation-duration: 21s; animation-delay: -19s; }
 
 @keyframes hero-cube-rise {
   0%   { transform: translate3d(0, 0, 0) rotate(0deg); opacity: 0; }
-  10%  { opacity: 0.8; }
-  90%  { opacity: 0.4; }
-  100% { transform: translate3d(0, -110vh, 0) rotate(540deg); opacity: 0; }
+  10%  { opacity: 0.85; }
+  80%  { opacity: 0.5; }
+  100% { transform: translate3d(0, -112vh, 0) rotate(540deg); opacity: 0; }
 }
 
+/* 手机端保留少量方块，缩一点尺寸避免遮挡文字（方块在内容层之下，仅作氛围） */
 @media (max-width: 767px) {
-  .hero-cube { display: none; }
+  .hero-cube-1, .hero-cube-3, .hero-cube-5, .hero-cube-7 { display: block; }
+  .hero-cube-2, .hero-cube-4, .hero-cube-6, .hero-cube-8 { display: none; }
+  .hero-cube-1 { width: 16px; height: 16px; }
+  .hero-cube-3 { width: 22px; height: 22px; }
+  .hero-cube-5 { width: 16px; height: 16px; }
+  .hero-cube-7 { width: 18px; height: 18px; }
 }
 
+/* 减弱动效：停止动画，改为静态分布的方块，仍能看出主题装饰 */
 @media (prefers-reduced-motion: reduce) {
-  .hero-floating { display: none; }
-  .hero-cube { animation: none; }
+  .hero-floating { display: block; }
+  .hero-cube { animation: none; opacity: 0.55; }
+  .hero-cube-1 { bottom: 14%; }
+  .hero-cube-2 { bottom: 48%; }
+  .hero-cube-3 { bottom: 30%; }
+  .hero-cube-4 { bottom: 66%; }
+  .hero-cube-5 { bottom: 22%; }
+  .hero-cube-6 { bottom: 58%; }
+  .hero-cube-7 { bottom: 38%; }
+  .hero-cube-8 { bottom: 76%; }
 }
 
 /* ============================================================

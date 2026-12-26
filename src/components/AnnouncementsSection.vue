@@ -82,7 +82,10 @@ onBeforeUnmount(() => {
           <h3 class="home-announcement-title text-white text-[1.05rem] font-semibold mb-1.5">
             {{ a.title }}
           </h3>
-          <p class="text-slate-300 text-[0.88rem] leading-relaxed line-clamp-2">
+          <p
+            v-if="a.content && a.content !== a.title"
+            class="text-slate-300 text-[0.88rem] leading-relaxed line-clamp-2"
+          >
             {{ a.content }}
           </p>
         </button>

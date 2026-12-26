@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
+import { prefetchRoute } from "@/router";
 import { useAuth } from "@/stores/auth";
 import { useSiteContent } from "@/stores/site";
 import ServerStatus from "@/components/ServerStatus.vue";
@@ -87,6 +88,11 @@ async function onLogout() {
   router.push("/");
 }
 
+/** 悬停「更多」按钮时预热下拉里的几个页面分包 */
+function prefetchMore() {
+  for (const item of moreItems) prefetchRoute(item.href);
+}
+
 function openSearch() {
   window.dispatchEvent(new Event("open-command-palette"));
 }
@@ -152,14 +158,26 @@ function openSearch() {
 
         <ul :class="['nav-links', open ? 'active' : '']">
           <li v-for="item in mainItems" :key="item.href">
-            <RouterLink :to="item.href" :class="linkCls(item.href)">
+            <RouterLink
+              :to="item.href"
+              :class="linkCls(item.href)"
+              @mouseenter="prefetchRoute(item.href)"
+              @focus="prefetchRoute(item.href)"
+              @touchstart.passive="prefetchRoute(item.href)"
+            >
               {{ item.label }}
             </RouterLink>
           </li>
 
           <!-- 低频页面：桌面端隐藏（收进下方「更多」），移动端抽屉平铺 -->
           <li v-for="item in moreItems" :key="item.href" class="nav-more-item">
-            <RouterLink :to="item.href" :class="linkCls(item.href)">
+            <RouterLink
+              :to="item.href"
+              :class="linkCls(item.href)"
+              @mouseenter="prefetchRoute(item.href)"
+              @focus="prefetchRoute(item.href)"
+              @touchstart.passive="prefetchRoute(item.href)"
+            >
               {{ item.label }}
             </RouterLink>
           </li>
@@ -169,6 +187,8 @@ function openSearch() {
             <button
               type="button"
               :aria-expanded="moreOpen"
+              @mouseenter="prefetchMore"
+              @focus="prefetchMore"
               :class="[
                 'text-[0.95rem] font-semibold relative py-1 flex items-center gap-1 cursor-pointer transition-colors duration-300',
                 moreOpen || moreItems.some((i) => isActive(i.href))
@@ -200,6 +220,8 @@ function openSearch() {
                 v-for="item in moreItems"
                 :key="item.href"
                 :to="item.href"
+                @mouseenter="prefetchRoute(item.href)"
+                @focus="prefetchRoute(item.href)"
                 :class="[
                   'block px-4 py-2 text-[0.9rem] font-medium transition-colors',
                   isActive(item.href)
